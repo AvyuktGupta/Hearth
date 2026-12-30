@@ -2,7 +2,7 @@
 
 ## What it is
 
-Slash commands are chat messages whose first non-space character is `/`. The server handles them in `app/slash_commands.py` with no model call and no GPU. The command and the reply are still saved on the current thread.
+Slash commands are chat messages whose first non-space character is `/`. The server handles them in `app/slash_commands.py` with no model call and no GPU. `/search` is the exception and hands its results to the model. The command and the reply are still saved on the current thread.
 
 The browser only autocompletes command names. Execution is always on the server.
 
@@ -13,6 +13,7 @@ Type the command in the Chat composer and send it. `/help` lists every command.
 | Command | Usage | Result |
 |---------|--------|--------|
 | `/help` | `/help` | Lists all commands |
+| `/search` | `/search <query>` | Searches the web and has the model answer from the results |
 | `/switch` | `/switch <slug>` | Switches workspace and opens that workspace’s latest thread if one exists |
 | `/new` | `/new [title]` | Starts a thread in the current workspace. Default title `New chat` |
 | `/remember` | `/remember <text>` | Saves a workspace memory and a daily log line |
@@ -24,6 +25,10 @@ Type the command in the Chat composer and send it. `/help` lists every command.
 | `/status` | `/status` | Provider, model, reachability, GPU line, `NUM_CTX`, installed tags |
 
 Unknown commands reply `Unknown command \`/...\`. Try \`/help\`.` and set `ok: false`.
+
+### `/search`
+
+Queries can be up to 400 characters. `/web` and `/google` are aliases. If the model is unavailable, the reply lists the results without a summary. See [Web search](web-search.md).
 
 ### `/remind` time formats
 
@@ -65,7 +70,7 @@ This command does talk to Ollama (or the OpenAI-compat server) for health and GP
 
 ## Static
 
-- The 10-command list and descriptions
+- The 11-command list and descriptions
 - Autocomplete hints in `static/app.js`
 - Reminder parse patterns
 - Math limits
@@ -81,14 +86,14 @@ This command does talk to Ollama (or the OpenAI-compat server) for health and GP
 
 ## What you can do
 
-- Run every command with Ollama stopped, except that `/status` will report the provider as unreachable
+- Run every command with Ollama stopped; `/status` will report the provider as unreachable and `/search` will list results without a summary
 - Create reminders, memories, ideas, and notes without waiting for the model
 - Check which tools the current workspace can offer
 - Switch workspace from the composer
 
 ## What you cannot do
 
-- Make a slash command call the language model
+- Make a slash command other than `/search` call the language model
 - Set reminder recurrence with `/remind`
 - Pin a memory or add tags with `/remember` (use the memory API or the `save_memory` tool)
 - Run a command from the autocomplete menu without sending the message

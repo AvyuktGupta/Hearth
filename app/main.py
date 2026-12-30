@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import ROOT_DIR, get_settings, persist_overrides, refresh_settings
-from app.context_builder import build_context
+from app.context_builder import approx_tokens, build_context
+from app.context_limits import context_range, describe_context, for_model, synced_settings
 from app.db import (
     get_db,
     get_workspace,
@@ -27,8 +29,10 @@ from app.db import (
     today_str,
 )
 from app.llm import get_provider
-from app.llm.base import LLMError, LLMNotConfigured, LLMUnreachable
+from app.llm.base import LLMError, LLMNotConfigured, LLMProvider, LLMUnreachable
+from app.llm.thinking import block as thinking_block
 from app.memory.fts_store import search_memories
+from app.memory.graph import build_graph
 from app.memory.markdown_store import (
     PathTraversalError,
     append_daily,
@@ -43,16 +47,19 @@ from app.memory.markdown_store import (
 from app.notifier import notifier
 from app.router import suggest_workspace
 from app.scheduler import reminder_loop
-from app.slash_commands import handle_slash, is_slash
+from app.slash_commands import handle_slash, is_slash, search_query
 from app.tools.finance_tools import money, money_str, summarize_finance
 from app.tools.health_tools import qty_dec, summarize_health
 from app.tools.registry import execute_tool, list_tools_for_workspace
 from app.tools.scheduler_tools import ReminderParseError, parse_when, to_iso
+from app.web_search import MAX_SEARCHES_PER_TURN, fallback_text, model_text
 
 STATIC_DIR = ROOT_DIR / "static"
 LAST_CONTEXT: dict[str, Any] = {}
 STOP_EVENT: asyncio.Event | None = None
 SCHEDULER_TASK: asyncio.Task[None] | None = None
+ACTIVE_TURNS = 0  # chat turns that may still call the model
+MODEL_TOGGLE: str | None = None  # "load" or "unload" while one is running
 
 
 @asynccontextmanager
@@ -106,13 +113,18 @@ class ChatRequest(BaseModel):
     thread_id: int | None = None
 
 
+class UnloadRequest(BaseModel):
+    model: str | None = Field(default=None, max_length=300)
+
+
 class SettingsUpdate(BaseModel):
     ollama_model: str | None = None
     ollama_base_url: str | None = None
-    num_ctx: int | None = Field(default=None, ge=512, le=131072)
+    num_ctx: int | None = Field(default=None, ge=1)
     auto_switch_workspace: bool | None = None
     ollama_disable_think: bool | None = None
     show_thinking: bool | None = None
+    enable_web_search: bool | None = None
     llm_provider: Literal["ollama", "openai_compat"] | None = None
 
 
@@ -241,13 +253,15 @@ def _save_message(
     content: str,
     tool_calls: Any = None,
     tool_name: str | None = None,
+    thinking: list[dict[str, str]] | None = None,
 ) -> int:
     with get_db() as conn:
         cur = conn.execute(
             """
             INSERT INTO messages(
-                thread_id, workspace_slug, role, content, tool_calls_json, tool_name, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                thread_id, workspace_slug, role, content, tool_calls_json, tool_name,
+                created_at, thinking_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 thread_id,
@@ -257,6 +271,7 @@ def _save_message(
                 json.dumps(tool_calls) if tool_calls else None,
                 tool_name,
                 now_iso(),
+                json.dumps(thinking, ensure_ascii=False) if thinking else None,
             ),
         )
         conn.execute(
@@ -270,7 +285,7 @@ def _save_message(
             if thread and thread["title"] in {"New chat", "General chat"} or (
                 thread and str(thread["title"]).endswith(" chat")
             ):
-                hint = content.strip().splitlines()[0][:80]
+                hint = (search_query(content) or content.strip().splitlines()[0])[:80]
                 if hint and not hint.startswith("/"):
                     conn.execute(
                         "UPDATE threads SET title=? WHERE id=?",
@@ -279,11 +294,41 @@ def _save_message(
         return int(cur.lastrowid)
 
 
-def _tool_result_text(result: dict[str, Any]) -> str:
+def _tool_result_text(result: dict[str, Any], name: str = "") -> str:
     payload = dict(result)
     payload.pop("_latency_ms", None)
     text = json.dumps(payload, ensure_ascii=False, default=str)
-    return text[:4000]
+    # Search results are already sized to fit, and the UI reads sources from this JSON.
+    return text if name == "web_search" else text[:4000]
+
+
+def _trace_item(name: str, args: Any, result: dict[str, Any]) -> dict[str, Any]:
+    public = dict(result)
+    latency = public.pop("_latency_ms", None)
+    return {"name": name, "arguments": args, "result": public, "latency_ms": latency}
+
+
+async def _run_web_search(args: Any, ctx: dict[str, Any], emit: Callable[[dict[str, Any]], None] | None) -> dict[str, Any]:
+    if emit:
+        emit({"type": "status", "content": "Searching the web"})
+    try:
+        return await asyncio.to_thread(execute_tool, "web_search", args, ctx)
+    finally:
+        if emit:
+            emit({"type": "status", "content": ""})
+
+
+def _make_room(messages: list[dict[str, Any]], turn_start: int, debug: dict[str, Any], tools_tok: int) -> int:
+    """Drop the oldest history so new search results fit. Returns the new turn_start."""
+    cap = debug["num_ctx"] - debug["generation_reserve"]
+    total = tools_tok + sum(approx_tokens(m.get("content") or "") + 4 for m in messages)
+    while total > cap and turn_start > 1:
+        while True:
+            total -= approx_tokens(messages.pop(1).get("content") or "") + 4
+            turn_start -= 1
+            if turn_start <= 1 or messages[1].get("role") == "user":
+                break
+    return turn_start
 
 
 async def _gpu_status() -> dict[str, Any]:
@@ -299,17 +344,58 @@ async def _gpu_status() -> dict[str, Any]:
         }
 
 
-async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[str, Any]:
-    settings = get_settings()
+Emit = Callable[[dict[str, Any]], None]
+
+
+async def _model_step(
+    provider: LLMProvider,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    emit: Emit | None,
+) -> dict[str, Any]:
+    """Run one model call, forwarding thinking live when a listener is attached."""
+    while MODEL_TOGGLE == "unload":
+        await asyncio.sleep(0.1)
+    if emit is None:
+        return await provider.chat_with_tools(messages, tools=tools)
+    result: dict[str, Any] = {}
+    async for event in provider.chat_stream(messages, tools=tools):
+        if event.get("type") == "thinking":
+            emit({"type": "thinking", "content": event.get("content") or ""})
+        elif event.get("type") == "done":
+            result = event
+    return result
+
+
+def _empty_reply(thinking: list[dict[str, str]], default: str) -> str:
+    if any(item.get("kind") == "thinking" for item in thinking):
+        return "(The model stopped while thinking and gave no final reply.)"
+    return default
+
+
+async def run_chat_turn(body: ChatRequest, emit: Emit | None = None) -> dict[str, Any]:
+    global ACTIVE_TURNS
+    if is_slash(body.message) and not search_query(body.message):
+        return await _chat_turn(body, emit)
+    ACTIVE_TURNS += 1
+    try:
+        return await _chat_turn(body, emit)
+    finally:
+        ACTIVE_TURNS -= 1
+
+
+async def _chat_turn(body: ChatRequest, emit: Emit | None = None) -> dict[str, Any]:
+    settings = await synced_settings()
     workspace_slug = _http_slug(body.workspace_slug)
     with get_db() as conn:
         workspace = get_workspace(conn, workspace_slug)
     if not workspace:
         raise HTTPException(status_code=404, detail="workspace not found")
 
-    thread_id = _ensure_thread(workspace_slug, body.thread_id, body.message)
+    query = search_query(body.message)
+    thread_id = _ensure_thread(workspace_slug, body.thread_id, query or body.message)
 
-    if is_slash(body.message):
+    if is_slash(body.message) and not query:
         result = await handle_slash(body.message, workspace_slug, thread_id)
         new_slug = result.get("workspace_slug") or workspace_slug
         new_thread = result.get("thread_id") or thread_id
@@ -320,7 +406,7 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
         result["gpu_status"] = await _gpu_status()
         return result
 
-    suggestion = suggest_workspace(
+    suggestion = None if query else suggest_workspace(
         body.message, workspace_slug, workspace.get("tool_packs") or []
     )
     if suggestion and settings.auto_switch_workspace:
@@ -332,17 +418,75 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
 
     _save_message(thread_id, workspace_slug, "user", body.message)
 
-    built = build_context(workspace_slug, thread_id, body.message)
+    provider = get_provider(settings)
+    allowance = await provider.thinking_allowance() if settings.model_configured else 0
+
+    ctx = {
+        "thread_id": thread_id,
+        "workspace_slug": workspace_slug,
+        "tool_packs": workspace.get("tool_packs") or [],
+    }
+    found: dict[str, Any] | None = None
+    tool_trace: list[dict[str, Any]] = []
+    if query:
+        if emit:
+            emit({"type": "meta", "thread_id": thread_id, "workspace_slug": workspace_slug, "suggestion": None, "context_debug": None})
+        args = {"query": query}
+        found = await _run_web_search(args, ctx, emit)
+        tool_trace.append(_trace_item("web_search", args, found))
+        if found.get("status") != "ok":
+            reply = found.get("error") or "Web search failed."
+            _save_message(thread_id, workspace_slug, "assistant", reply)
+            return {**_chat_payload(reply, thread_id, workspace_slug, [], None, {}), "context_debug": None}
+
+    built = build_context(
+        workspace_slug, thread_id, query or body.message,
+        thinking_allowance=allowance, web_context=model_text(found) if found else "",
+    )
+    if found:
+        call = {"id": "search_0", "type": "function", "function": {"name": "web_search", "arguments": {"query": query}}}
+        _save_message(thread_id, workspace_slug, "assistant", "", tool_calls=[call])
+        _save_message(thread_id, workspace_slug, "tool", _tool_result_text(found, "web_search"), tool_name="web_search")
     LAST_CONTEXT.clear()
     LAST_CONTEXT.update(built["debug"])
 
-    provider = get_provider(settings)
     messages = list(built["messages"])
+    turn_start = max(1, len(messages) - 1)
     tools = built["tools"]
-    tool_trace: list[dict[str, Any]] = []
+    searches = 0
+    next_source = 1
+    last_search: dict[str, Any] | None = found
+    thinking: list[dict[str, str]] = []
     retries_left_for: dict[str, int] = {}
 
+    if emit:
+        emit(
+            {
+                "type": "meta",
+                "thread_id": thread_id,
+                "workspace_slug": workspace_slug,
+                "suggestion": suggestion,
+                "context_debug": built["debug"],
+            }
+        )
+
+    def finish(reply: str) -> dict[str, Any]:
+        _save_message(thread_id, workspace_slug, "assistant", reply, thinking=thinking)
+        return _chat_payload(
+            reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"], thinking
+        )
+
     try:
+        if found:
+            if not settings.model_configured:
+                return finish(fallback_text(found, "No model is selected, so I can't summarize these."))
+            response = await _model_step(provider, messages, None, emit)
+            thinking.extend(response.get("thinking") or [])
+            return finish(
+                (response.get("content") or "").strip()
+                or fallback_text(found, "The model gave no summary.")
+            )
+
         if not settings.model_configured:
             reply = (
                 "No model is selected yet. Open Settings, pick an installed Ollama tag, "
@@ -354,18 +498,25 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
             )
 
         for _step in range(settings.max_tool_steps):
-            response = await provider.chat_with_tools(messages, tools=tools or None)
+            response = await _model_step(provider, messages, tools or None, emit)
             tool_calls = response.get("tool_calls") or []
             content = response.get("content") or ""
+            step_thinking = response.get("thinking") or []
+            thinking.extend(step_thinking)
             if not tool_calls:
-                reply = content.strip() or "(No reply from the model.)"
-                _save_message(thread_id, workspace_slug, "assistant", reply)
-                payload = _chat_payload(
-                    reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"]
+                reply = content.strip() or _empty_reply(step_thinking, "(No reply from the model.)")
+                if last_search and not content.strip():
+                    reply = fallback_text(last_search, "The model gave no summary.")
+                _save_message(thread_id, workspace_slug, "assistant", reply, thinking=thinking)
+                return _chat_payload(
+                    reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"], thinking
                 )
-                payload["_stream_messages"] = messages
-                payload["_stream_final"] = stream_final
-                return payload
+
+            if content.strip():
+                names = ", ".join(str(call["name"]) for call in tool_calls)
+                thinking.append(thinking_block("interim", content.strip(), f"Before calling {names}"))
+            if emit:
+                emit({"type": "thinking_sync", "thinking": list(thinking)})
 
             assistant_tool_payload = [
                 {
@@ -393,11 +544,6 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
                 tool_calls=assistant_tool_payload,
             )
 
-            ctx = {
-                "thread_id": thread_id,
-                "workspace_slug": workspace_slug,
-                "tool_packs": workspace.get("tool_packs") or [],
-            }
             for call in tool_calls:
                 name = call["name"]
                 args = call.get("arguments") or {}
@@ -406,23 +552,34 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
                         "status": "validation_error",
                         "fix": "Arguments were not valid JSON. Retry with a JSON object.",
                     }
+                elif name == "web_search":
+                    if searches >= MAX_SEARCHES_PER_TURN:
+                        result = {"status": "error", "error": "Search limit for this turn reached. Answer now."}
+                    else:
+                        result = await _run_web_search(args, {**ctx, "web_first_number": next_source}, emit)
+                        if result.get("status") != "validation_error":
+                            searches += 1
+                        if result.get("status") == "ok":
+                            last_search = result
+                            next_source += len(result["results"])
+                elif last_search:
+                    result = {
+                        "status": "error",
+                        "error": "Other tools are paused after a web search. Answer now; the user can ask for this in their next message.",
+                    }
                 else:
                     result = execute_tool(name, args, ctx)
+                    if name == "search_memory" and result.get("hint"):
+                        # An empty lookup should move on to the web, not be repeated.
+                        tools = [t for t in tools if t["function"]["name"] != "search_memory"]
                 if result.get("status") == "validation_error":
                     used = retries_left_for.get(name, 0)
                     retries_left_for[name] = used + 1
-                public = dict(result)
-                latency = public.pop("_latency_ms", None)
-                trace_item = {
-                    "name": name,
-                    "arguments": args,
-                    "result": public,
-                    "latency_ms": latency,
-                }
-                tool_trace.append(trace_item)
-                tool_text = _tool_result_text(result)
+                tool_trace.append(_trace_item(name, args, result))
+                tool_text = _tool_result_text(result, name)
+                shown = model_text(result) if name == "web_search" and result.get("status") != "validation_error" else tool_text
                 messages.append(
-                    {"role": "tool", "content": tool_text, "tool_name": name}
+                    {"role": "tool", "content": shown, "tool_name": name}
                 )
                 _save_message(
                     thread_id,
@@ -432,24 +589,26 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
                     tool_name=name,
                 )
 
+            if searches:
+                # Web pages are untrusted, so no tool that changes local data stays available.
+                more = searches < MAX_SEARCHES_PER_TURN and last_search is not None
+                tools = [t for t in tools if t["function"]["name"] == "web_search"] if more else []
+                tools_tok = approx_tokens(json.dumps(tools)) if tools else 0
+                turn_start = _make_room(messages, turn_start, built["debug"], tools_tok)
+                if not tools:
+                    break
+
         # Final synthesis after tool steps, without tools to force a text reply.
-        if stream_final:
-            payload = _chat_payload(
-                "", thread_id, workspace_slug, tool_trace, suggestion, built["debug"]
-            )
-            payload["_stream_messages"] = messages
-            payload["_needs_stream"] = True
-            payload["_thread_id"] = thread_id
-            payload["_workspace_slug"] = workspace_slug
-            return payload
-        final = await provider.chat(messages, tools=None)
-        reply = (final.get("content") or "").strip() or "Done."
-        _save_message(thread_id, workspace_slug, "assistant", reply)
-        payload = _chat_payload(
-            reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"]
+        final = await _model_step(provider, messages, None, emit)
+        step_thinking = final.get("thinking") or []
+        thinking.extend(step_thinking)
+        reply = (final.get("content") or "").strip() or _empty_reply(step_thinking, "Done.")
+        if last_search and not (final.get("content") or "").strip():
+            reply = fallback_text(last_search, "The model gave no summary.")
+        _save_message(thread_id, workspace_slug, "assistant", reply, thinking=thinking)
+        return _chat_payload(
+            reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"], thinking
         )
-        payload["_stream_messages"] = messages
-        return payload
     except LLMNotConfigured as exc:
         reply = str(exc)
     except LLMUnreachable as exc:
@@ -459,9 +618,12 @@ async def run_chat_turn(body: ChatRequest, stream_final: bool = False) -> dict[s
     except Exception as exc:  # noqa: BLE001
         reply = f"Chat failed: {exc}"
 
-    _save_message(thread_id, workspace_slug, "assistant", reply)
+    if last_search:
+        reply = fallback_text(last_search, f"The model couldn't summarize these ({reply.rstrip('.')}).")
+
+    _save_message(thread_id, workspace_slug, "assistant", reply, thinking=thinking)
     return _chat_payload(
-        reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"]
+        reply, thread_id, workspace_slug, tool_trace, suggestion, built["debug"], thinking
     )
 
 
@@ -472,9 +634,11 @@ def _chat_payload(
     tool_trace: list[dict[str, Any]],
     suggestion: dict[str, Any] | None,
     context_debug: dict[str, Any],
+    thinking: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     return {
         "reply": reply,
+        "thinking": thinking or [],
         "thread_id": thread_id,
         "workspace_slug": workspace_slug,
         "tool_trace": tool_trace,
@@ -509,6 +673,9 @@ async def api_system_status() -> dict[str, Any]:
     health = await provider.health()
     gpu = await provider.process_status()
     models = health.get("models") or []
+    if health.get("reachable"):
+        settings = await synced_settings()
+    ctx_range = describe_context(settings)
     return {
         "provider": settings.llm_provider,
         "reachable": bool(health.get("reachable")),
@@ -522,7 +689,11 @@ async def api_system_status() -> dict[str, Any]:
         "size_vram": gpu.get("size_vram"),
         "size": gpu.get("size"),
         "partial_cpu": gpu.get("partial_cpu"),
+        "can_toggle_model": bool(getattr(provider, "can_toggle_model", False)),
         "num_ctx": settings.num_ctx,
+        "ctx_min": ctx_range["min"],
+        "ctx_max": ctx_range["max"],
+        "ctx_max_known": ctx_range["known"],
         "num_predict": settings.num_predict,
         "enable_web_search": settings.enable_web_search,
         "semantic_search_enabled": settings.semantic_search_enabled,
@@ -533,9 +704,47 @@ async def api_system_status() -> dict[str, Any]:
     }
 
 
+async def _toggle_model(action: str, model: str | None = None) -> dict[str, Any]:
+    global MODEL_TOGGLE
+    if MODEL_TOGGLE:
+        raise HTTPException(status_code=409, detail=f"The model is already {MODEL_TOGGLE}ing.")
+    if ACTIVE_TURNS:
+        raise HTTPException(
+            status_code=409, detail=f"Wait for the reply to finish, or stop it, before you {action} the model."
+        )
+    MODEL_TOGGLE = action
+    try:
+        provider = get_provider(await synced_settings())
+        if not getattr(provider, "can_toggle_model", False):
+            raise HTTPException(
+                status_code=400, detail="Loading and unloading the model by hand needs Ollama."
+            )
+        if action == "load":
+            await provider.load_model()
+        else:
+            await provider.unload_model(model)
+    except LLMNotConfigured as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        MODEL_TOGGLE = None
+    return await api_system_status()
+
+
+@app.post("/api/system/model/load")
+async def api_load_model() -> dict[str, Any]:
+    return await _toggle_model("load")
+
+
+@app.post("/api/system/model/unload")
+async def api_unload_model(body: UnloadRequest | None = None) -> dict[str, Any]:
+    return await _toggle_model("unload", body.model if body else None)
+
+
 @app.get("/api/settings")
 async def api_get_settings() -> dict[str, Any]:
-    settings = get_settings()
+    settings = await synced_settings()
     return {
         "llm_provider": settings.llm_provider,
         "ollama_base_url": settings.ollama_base_url,
@@ -561,6 +770,7 @@ async def api_post_settings(body: SettingsUpdate) -> dict[str, Any]:
         "auto_switch_workspace": "AUTO_SWITCH_WORKSPACE",
         "ollama_disable_think": "OLLAMA_DISABLE_THINK",
         "show_thinking": "SHOW_THINKING",
+        "enable_web_search": "ENABLE_WEB_SEARCH",
         "llm_provider": "LLM_PROVIDER",
     }
     for key, env_key in mapping.items():
@@ -570,6 +780,17 @@ async def api_post_settings(body: SettingsUpdate) -> dict[str, Any]:
         url = str(updates["OLLAMA_BASE_URL"])
         if not (url.startswith("http://") or url.startswith("https://")):
             raise HTTPException(status_code=400, detail="Ollama URL must be http(s)")
+    if "NUM_CTX" in updates:
+        target = for_model(
+            get_settings(), data.get("ollama_model"), data.get("ollama_base_url"), data.get("llm_provider")
+        )
+        allowed = await context_range(target)
+        if not allowed["min"] <= updates["NUM_CTX"] <= allowed["max"]:
+            who = allowed["model"] or "this setup"
+            raise HTTPException(
+                status_code=400,
+                detail=f"Context size for {who} must be between {allowed['min']:,} and {allowed['max']:,} tokens",
+            )
     persist_overrides(updates)
     return await api_get_settings()
 
@@ -586,6 +807,11 @@ async def api_audit_logs(limit: int = Query(default=50, ge=1, le=200)) -> dict[s
             (limit,),
         ).fetchall()
     return {"items": rows_to_dicts(rows)}
+
+
+@app.get("/api/context/limits")
+async def api_context_limits(model: str | None = None) -> dict[str, Any]:
+    return await context_range(for_model(get_settings(), model))
 
 
 @app.get("/api/context/last")
@@ -747,12 +973,19 @@ async def api_thread_messages(thread_id: int) -> dict[str, Any]:
         rows = conn.execute(
             """
             SELECT id, thread_id, workspace_slug, role, content, tool_calls_json,
-                   tool_name, created_at
+                   tool_name, created_at, thinking_json
             FROM messages WHERE thread_id=? ORDER BY id ASC
             """,
             (thread_id,),
         ).fetchall()
-    return {"thread": row_to_dict(thread), "items": rows_to_dicts(rows)}
+    items = rows_to_dicts(rows)
+    for item in items:
+        raw = item.pop("thinking_json", None)
+        try:
+            item["thinking"] = json.loads(raw) if raw else []
+        except json.JSONDecodeError:
+            item["thinking"] = []
+    return {"thread": row_to_dict(thread), "items": items}
 
 
 # ---------------------------------------------------------------------------
@@ -762,55 +995,45 @@ async def api_thread_messages(thread_id: int) -> dict[str, Any]:
 
 @app.post("/api/chat")
 async def api_chat(body: ChatRequest) -> dict[str, Any]:
-    payload = await run_chat_turn(body, stream_final=False)
-    payload.pop("_stream_messages", None)
-    payload.pop("_stream_final", None)
+    payload = await run_chat_turn(body)
     payload["gpu_status"] = await _gpu_status()
     return payload
+
+
+def _sse(event: dict[str, Any]) -> str:
+    return f"data: {json.dumps(event)}\n\n"
 
 
 @app.post("/api/chat/stream")
 async def api_chat_stream(body: ChatRequest) -> StreamingResponse:
     async def events():
-        payload = await run_chat_turn(body, stream_final=True)
-        messages = payload.pop("_stream_messages", None)
-        needs_stream = bool(payload.pop("_needs_stream", False))
-        thread_id = payload.pop("_thread_id", payload.get("thread_id"))
-        workspace_slug = payload.pop("_workspace_slug", payload.get("workspace_slug"))
-        payload.pop("_stream_final", None)
+        queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        turn = asyncio.create_task(run_chat_turn(body, emit=queue.put_nowait))
+        turn.add_done_callback(lambda _task: queue.put_nowait(None))
+        sent_meta = False
+        try:
+            while (event := await queue.get()) is not None:
+                sent_meta = sent_meta or event["type"] == "meta"
+                yield _sse(event)
+            payload = turn.result()
+        finally:
+            if not turn.done():
+                turn.cancel()
+
         payload["gpu_status"] = await _gpu_status()
-        yield f"data: {json.dumps({'type': 'meta', 'thread_id': payload['thread_id'], 'workspace_slug': payload['workspace_slug'], 'suggestion': payload.get('suggestion'), 'context_debug': payload.get('context_debug')})}\n\n"
+        if not sent_meta:
+            yield _sse({'type': 'meta', 'thread_id': payload['thread_id'], 'workspace_slug': payload['workspace_slug'], 'suggestion': payload.get('suggestion'), 'context_debug': payload.get('context_debug')})
+        if payload.get("thinking"):
+            yield _sse({"type": "thinking_sync", "thinking": payload["thinking"]})
         if payload.get("tool_trace"):
-            yield f"data: {json.dumps({'type': 'tools', 'tool_trace': payload['tool_trace']})}\n\n"
+            yield _sse({'type': 'tools', 'tool_trace': payload['tool_trace']})
 
         reply = payload.get("reply") or ""
-        if needs_stream and messages is not None:
-            assembled = ""
-            try:
-                provider = get_provider()
-                async for event in provider.chat_stream(messages, tools=None):
-                    if event.get("type") == "token":
-                        token = event.get("content") or ""
-                        assembled += token
-                        yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
-                reply = assembled.strip() or "(No reply from the model.)"
-            except Exception:
-                try:
-                    final = await get_provider().chat(messages, tools=None)
-                    reply = (final.get("content") or "").strip() or assembled or "Done."
-                    yield f"data: {json.dumps({'type': 'token', 'content': reply})}\n\n"
-                except Exception as exc:  # noqa: BLE001
-                    reply = str(exc)
-                    yield f"data: {json.dumps({'type': 'token', 'content': reply})}\n\n"
-            _save_message(int(thread_id), str(workspace_slug), "assistant", reply)
-            payload["reply"] = reply
-        else:
-            step = 24
-            for i in range(0, len(reply), step):
-                chunk = reply[i : i + step]
-                yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
-                await asyncio.sleep(0)
-        yield f"data: {json.dumps({'type': 'done', **{k: v for k, v in payload.items() if not str(k).startswith('_')}})}\n\n"
+        step = 24
+        for i in range(0, len(reply), step):
+            yield _sse({'type': 'token', 'content': reply[i : i + step]})
+            await asyncio.sleep(0)
+        yield _sse({'type': 'done', **payload})
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
@@ -883,6 +1106,13 @@ async def api_search_memories(
     with get_db() as conn:
         hits = search_memories(conn, q, workspace=slug, limit=20)
     return {"items": hits}
+
+
+@app.get("/api/memories/graph")
+async def api_memory_graph(workspace: str | None = None) -> dict[str, Any]:
+    slug = _http_slug(workspace) if workspace else None
+    with get_db() as conn:
+        return build_graph(conn, slug)
 
 
 @app.get("/api/memory-files/{name:path}")
@@ -1257,8 +1487,12 @@ async def api_events() -> StreamingResponse:
 
 
 @app.get("/")
-async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+async def index() -> HTMLResponse:
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    if get_settings().enable_web_search:
+        # Known before the first paint, so the home screen copy does not flicker.
+        page = page.replace("<body>", '<body class="web-on">', 1)
+    return HTMLResponse(page)
 
 
 if STATIC_DIR.exists():

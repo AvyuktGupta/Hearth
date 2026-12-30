@@ -14,9 +14,10 @@ Read this after [Getting started](getting-started.md) if you need a single can /
 - Keep five seeded workspaces and create more
 - Chat with a token-budgeted prompt and a capped tool loop
 - Use slash commands and CRUD views with no model loaded
+- Search the web with `/search` or let the model search on its own
 - Store memories, ideas, notes, reminders, health rows, and finance rows on this machine
 - Get exact health and finance totals from Python
-- See GPU offload for Ollama and inspect the last prompt budget
+- See GPU offload for Ollama, load or unload its model by hand, and inspect the last prompt budget
 - Override a few settings from the UI; change the rest in `.env`
 - Drive UI-missing actions through the HTTP API
 - Stay offline after the model is already installed
@@ -35,18 +36,17 @@ Read this after [Getting started](getting-started.md) if you need a single can /
 
 - Summarize old chats in the background
 - Fire reminders while the server is stopped
-- Call the model from reminders, forms, or slash commands ( `/status` only checks provider health)
+- Call the model from reminders, forms, or slash commands other than `/search` ( `/status` only checks provider health)
 
 ### Search and network
 
-- Search the web: `ENABLE_WEB_SEARCH=true` only enables a stub that returns an error and performs no HTTP
+- Search the web more than twice in one turn, or change local data in the same turn after a search. See [Web search](web-search.md)
 - Search memories by meaning: `SEMANTIC_SEARCH_ENABLED=true` still uses a no-op index
 - Bind a public multi-user service with accounts; there is no auth, and writes are localhost / same-origin oriented
 
 ### UI gaps (API can still do these)
 
 - Rename or delete a workspace, or edit its prompt and tool packs
-- Delete a thread
 - Snooze a reminder by `+1d`
 - Pin a memory or save a global memory from the Memory form
 - View daily markdown logs
@@ -68,7 +68,7 @@ Read this after [Getting started](getting-started.md) if you need a single can /
 ## Static
 
 - The limits above are properties of the current source
-- Defaults that protect 4 GB VRAM: `NUM_CTX=4096`, `NUM_PREDICT=512`, `TEMPERATURE=0.3`, `KEEP_ALIVE=30m`, at most 6 tool schemas, thinking disabled, web and semantic search off
+- Defaults that protect 4 GB VRAM: `NUM_CTX=4096`, `NUM_PREDICT=512`, `TEMPERATURE=0.3`, `KEEP_ALIVE=30m`, at most 6 tool schemas, thinking capped at 768 extra tokens (and can be turned off), semantic search off
 
 ## Dynamic
 

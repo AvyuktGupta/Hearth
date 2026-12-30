@@ -41,15 +41,17 @@ You can also set `llm_provider` through `POST /api/settings`. The OpenAI-compat 
 | `LLM_PROVIDER` | `ollama` | No | Yes | `ollama` or `openai_compat` |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Yes | Yes | Must be http(s) when posted |
 | `OLLAMA_MODEL` | empty | Yes | Yes | Required for Ollama chat |
-| `OLLAMA_DISABLE_THINK` | `true` | Yes | Yes | Sends `think: false` when supported |
+| `OLLAMA_DISABLE_THINK` | `false` | Yes | Yes | `true` sends `think: false` when supported |
 | `KEEP_ALIVE` | `30m` | No | No | Ollama keep-alive |
-| `NUM_CTX` | `4096` | Yes | Yes | Stored minimum 512; POST max 131072 |
-| `NUM_PREDICT` | `512` | No | No | Minimum 32 |
+| `NUM_CTX` | `4096` | Yes | Yes | `.env` sets the starting size for each model. Minimum 512; maximum is the model's own limit (131072 when unknown). UI choices are saved per model |
+| `NUM_PREDICT` | `512` | No | No | Minimum 32; up to 768 more while Ollama thinking is active |
 | `TEMPERATURE` | `0.3` | No | No | |
 | `MAX_TOOLS_PER_TURN` | `6` | No | No | Clamped to 1–6 |
 | `MAX_TOOL_STEPS` | `4` | No | No | Clamped to 1–8 |
 | `AUTO_SWITCH_WORKSPACE` | `false` | Yes | Yes | |
-| `ENABLE_WEB_SEARCH` | `false` | No | No | Adds the stub `web_search` tool |
+| `ENABLE_WEB_SEARCH` | `true` | Yes | Yes | Enables `/search` and the `web_search` tool |
+| `KEENABLE_API_KEY` | empty | No | No | Optional web search key. Never written to SQLite |
+| `TAVILY_API_KEY` | empty | No | No | Optional web search key. Never written to SQLite |
 | `SEMANTIC_SEARCH_ENABLED` | `false` | No | No | Stub still returns no hits |
 | `OPENAI_COMPAT_BASE_URL` | empty | No | No | Required for openai_compat |
 | `OPENAI_COMPAT_API_KEY` | empty | No | No | Never written to SQLite |
@@ -57,10 +59,10 @@ You can also set `llm_provider` through `POST /api/settings`. The OpenAI-compat 
 | `DEFAULT_CURRENCY` | `INR` | No | No | Finance default |
 | `HOST` | `127.0.0.1` | No | No | `run.ps1` ignores this and binds localhost |
 | `PORT` | `8000` | No | No | `run.ps1` ignores this and uses 8000 |
-| `SHOW_THINKING` | `false` | Yes | Yes | |
+| `SHOW_THINKING` | `true` | Yes | Yes | Shows the Thinking panel in chat |
 | `DATA_DIR` | `<project>/data` | No | No | Env only; used by smoke tests |
 
-`GET /api/settings` also returns `enable_web_search`, `semantic_search_enabled`, and `default_currency` for display. The shipped POST body cannot change those three.
+`GET /api/settings` also returns `semantic_search_enabled` and `default_currency` for display. The shipped POST body cannot change those two.
 
 Keys in `OVERRIDE_KEYS` would apply if they were present in the SQLite `settings` table. The HTTP API only writes the POST fields listed above.
 
@@ -68,7 +70,7 @@ Keys in `OVERRIDE_KEYS` would apply if they were present in the SQLite `settings
 
 - Defaults in `app/config.py` and `.env.example`
 - Clamp rules for `NUM_CTX`, `NUM_PREDICT`, tool caps
-- Generation reserve 700 (code constant, not an env key)
+- Generation reserve 700 and thinking allowance 768 (code constants, not env keys)
 - Override allowlist in `OVERRIDE_KEYS`
 
 ## Dynamic
@@ -87,7 +89,7 @@ Keys in `OVERRIDE_KEYS` would apply if they were present in the SQLite `settings
 ## What you cannot do
 
 - Persist the OpenAI-compat API key through Settings
-- Turn on real web search or real semantic search by flipping the flags; both features are stubs
+- Turn on real semantic search by flipping the flag; it is a stub
 - Rely on `HOST`/`PORT` in `.env` when starting with `run.ps1`
 - Set `MAX_TOOLS_PER_TURN` above 6 or `MAX_TOOL_STEPS` above 8; values are clamped
 - Change the 700-token generation reserve without editing code

@@ -3,100 +3,154 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
   <title>Hearth — Local Assistant</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230c0e12'/><circle cx='16' cy='16' r='7' fill='%236ea8fe'/></svg>" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141210'/><g fill='%23ff9a3d'><circle cx='16' cy='6.5' r='1.7'/><circle cx='16' cy='11.5' r='1.7'/><circle cx='11' cy='16.500' r='1.7'/><circle cx='21' cy='16.500' r='1.7'/><circle cx='11' cy='26' r='1.7'/><circle cx='21' cy='26' r='1.7'/><circle cx='6.500' cy='21.300' r='1.7'/><circle cx='25.500' cy='21.300' r='1.7'/></g><g fill='%23ffe3bd'><circle cx='16' cy='16.500' r='2'/><circle cx='11' cy='21.300' r='2'/><circle cx='16' cy='21.300' r='2'/><circle cx='21' cy='21.300' r='2'/><circle cx='16' cy='26' r='2'/></g></svg>" />
+  <link rel="preload" href="/static/fonts/doto.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
 </head>
 <body>
+  <!-- Icons: Lucide (ISC), see fonts/lucide-icons-LICENSE.txt -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+    <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" /></symbol>
+    <symbol id="i-heart-pulse" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" /></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10" /><path d="M18.4 6.6a9 9 0 1 1-12.77.04" /></symbol>
+    <symbol id="i-slash" viewBox="0 0 24 24"><path d="M22 2 2 22" /></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></symbol>
+    <symbol id="i-flame" viewBox="0 0 32 32"><g class="outer"><circle cx="16" cy="4" r="2" /><circle cx="16" cy="9.500" r="2" /><circle cx="10.500" cy="15" r="2" /><circle cx="21.500" cy="15" r="2" /><circle cx="5" cy="20.500" r="2" /><circle cx="27" cy="20.500" r="2" /><circle cx="10.500" cy="26" r="2" /><circle cx="21.500" cy="26" r="2" /></g><g class="core"><circle cx="16" cy="15" r="2.300" /><circle cx="10.500" cy="20.500" r="2.300" /><circle cx="16" cy="20.500" r="2.300" /><circle cx="21.500" cy="20.500" r="2.300" /><circle cx="16" cy="26" r="2.300" /></g></symbol>
+  </svg>
+
   <div class="app" id="app">
-    <header class="topbar">
-      <button class="icon-btn mobile-only" id="btn-sidebar" type="button" aria-label="Toggle sidebar">☰</button>
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <span class="brand-mark" id="workspace-dot"></span>
-        <div>
-          <div class="brand-kicker">Workspace</div>
-          <div class="brand-title" id="workspace-title">General</div>
-        </div>
-      </div>
-      <div class="status-pills">
-        <button class="pill" id="model-pill" type="button" title="Active model">
-          <span class="dot amber" id="model-dot"></span>
-          <span id="model-label">Model unset</span>
+        <svg class="flame" aria-hidden="true"><use href="#i-flame" /></svg>
+        <span class="wordmark">hearth</span>
+        <button class="btn search-btn" id="btn-palette" type="button" aria-label="Search and commands" title="Search and commands (Ctrl K)">
+          <svg class="i" aria-hidden="true"><use href="#i-search" /></svg><kbd>Ctrl K</kbd>
         </button>
-        <div class="pill" id="gpu-pill" title="GPU offload">
-          <span class="dot" id="gpu-dot"></span>
-          <span id="gpu-label">GPU —</span>
+      </div>
+
+      <section>
+        <div class="side-head">
+          <h2>Workspaces</h2>
+          <button class="icon-btn" id="btn-new-workspace" type="button" aria-label="New workspace" title="New workspace"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg></button>
         </div>
-        <div class="pill" id="ctx-pill" title="Estimated context for the last turn">
-          <span id="ctx-label">0 / 4,096 tok</span>
+        <ul class="nav-list ws-list" id="workspace-list"></ul>
+      </section>
+
+      <section class="threads">
+        <div class="side-head">
+          <h2>Threads</h2>
+          <button class="btn tiny" id="btn-new-thread" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg>New chat</button>
         </div>
-        <button class="btn ghost" id="btn-inspector" type="button">Inspector</button>
-      </div>
-    </header>
+        <ul class="nav-list thread-list" id="thread-list"></ul>
+      </section>
 
-    <div class="setup-banner hidden" id="setup-banner">
-      <div>
-        <strong>Choose a local model.</strong>
-        <span id="setup-copy">Ollama is reachable, but OLLAMA_MODEL is unset. Pick an installed tag and save it.</span>
-      </div>
-      <div class="setup-actions">
-        <select id="setup-model"></select>
-        <button class="btn primary" id="setup-save" type="button">Save model</button>
-      </div>
-    </div>
-
-    <div class="shell">
-      <aside class="sidebar" id="sidebar">
-        <section>
-          <div class="side-head">
-            <h2>Workspaces</h2>
-            <button class="btn tiny" id="btn-new-workspace" type="button">+ New</button>
-          </div>
-          <ul class="ws-list" id="workspace-list"></ul>
-        </section>
-
-        <section>
-          <div class="side-head">
-            <h2>Threads</h2>
-            <button class="btn tiny" id="btn-new-thread" type="button">+ New Chat</button>
-          </div>
-          <ul class="thread-list" id="thread-list"></ul>
-        </section>
-
-        <nav class="views" id="view-nav">
-          <button class="view-btn active" data-view="chat" type="button">Chat</button>
-          <button class="view-btn" data-view="reminders" type="button">Reminders <span class="badge hidden" id="reminder-badge">0</span></button>
-          <button class="view-btn" data-view="ideas" type="button">Ideas &amp; Notes</button>
-          <button class="view-btn" data-view="memory" type="button">Memory</button>
-          <button class="view-btn" data-view="health" type="button">Health Log</button>
-          <button class="view-btn" data-view="finance" type="button">Finance Log</button>
-          <button class="view-btn" data-view="settings" type="button">Settings</button>
+      <div class="view-menu" id="view-menu">
+        <nav class="views hidden" id="view-nav" aria-label="Views">
+          <button class="view-btn" data-view="reminders" type="button"><svg class="i" aria-hidden="true"><use href="#i-bell" /></svg><span class="view-name">Reminders</span><span class="badge hidden" id="reminder-badge">0</span></button>
+          <button class="view-btn" data-view="ideas" type="button"><svg class="i" aria-hidden="true"><use href="#i-lightbulb" /></svg><span class="view-name">Ideas &amp; Notes</span></button>
+          <button class="view-btn" data-view="memory" type="button"><svg class="i" aria-hidden="true"><use href="#i-bookmark" /></svg><span class="view-name">Memory</span></button>
+          <button class="view-btn" data-view="health" type="button"><svg class="i" aria-hidden="true"><use href="#i-heart-pulse" /></svg><span class="view-name">Health Log</span></button>
+          <button class="view-btn" data-view="finance" type="button"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg><span class="view-name">Finance Log</span></button>
+          <button class="view-btn" data-view="settings" type="button"><svg class="i" aria-hidden="true"><use href="#i-sliders" /></svg><span class="view-name">Settings</span></button>
         </nav>
-      </aside>
+        <button class="btn view-menu-toggle" id="btn-view-menu" type="button" aria-expanded="false" aria-controls="view-nav">
+          <svg class="i" aria-hidden="true"><use href="#i-menu" /></svg>
+          <span>Menu</span>
+          <span class="badge hidden" id="menu-reminder-badge" title="Reminders">0</span>
+          <span class="view-menu-current" id="view-menu-current"></span>
+          <svg class="i caret" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+        </button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
 
-      <main class="main">
+    <div class="column">
+      <header class="topbar">
+        <button class="icon-btn mobile-only" id="btn-sidebar" type="button" aria-label="Toggle sidebar"><svg class="i" aria-hidden="true"><use href="#i-menu" /></svg></button>
+        <div class="place">
+          <span class="brand-mark" id="workspace-dot"></span>
+          <span class="brand-title" id="workspace-title">General</span>
+          <span class="place-sub" id="place-sub"></span>
+        </div>
+        <button class="btn tiny hidden" id="btn-back-chat" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow-left" /></svg>Back to chat</button>
+        <div class="status-pills">
+          <button class="pill" id="model-pill" type="button" title="Active model. Click to open Settings.">
+            <span class="dot amber" id="model-dot"></span>
+            <span id="model-label">Model unset</span>
+          </button>
+          <button class="pill" id="gpu-pill" type="button" title="GPU offload" disabled>
+            <span class="dot" id="gpu-dot"></span>
+            <span id="gpu-label">GPU —</span>
+            <svg class="i hidden" id="gpu-power" aria-hidden="true"><use href="#i-power" /></svg>
+            <span class="sr-only" id="gpu-action"></span>
+          </button>
+          <button class="pill" id="ctx-pill" type="button" title="Estimated context for the last turn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctx-popover">
+            <span class="ring" id="ctx-ring" aria-hidden="true"></span>
+            <span id="ctx-label">0 / 4,096 tok</span>
+          </button>
+          <button class="pill" id="btn-inspector" type="button" aria-expanded="false" aria-controls="inspector"><svg class="i" aria-hidden="true"><use href="#i-panel-right" /></svg><span>Inspector</span></button>
+        </div>
+      </header>
+
+      <div class="setup-banner hidden" id="setup-banner">
+        <div>
+          <strong>Choose a local model.</strong>
+          <span id="setup-copy">Ollama is reachable, but OLLAMA_MODEL is unset. Pick an installed tag and save it.</span>
+        </div>
+        <div class="setup-actions">
+          <select id="setup-model" aria-label="Installed model tag"></select>
+          <button class="btn primary" id="setup-save" type="button">Save model</button>
+        </div>
+      </div>
+
+      <main class="main" id="stage" data-mood="embers">
         <section class="view active" id="view-chat">
-          <div class="messages" id="messages">
-            <div class="empty-state" id="chat-empty">
-              <h3>Start a local conversation</h3>
-              <p>Messages stay on this machine. Use slash commands like <code>/help</code>, <code>/remind</code>, or <code>/calc</code> for instant answers with no model call.</p>
+          <div class="glow" aria-hidden="true"></div>
+          <canvas class="fire" id="fire" aria-hidden="true"></canvas>
+          <div class="messages" id="messages" tabindex="-1"></div>
+          <div class="dock">
+            <div class="suggest hidden" id="suggest-banner">
+              <span id="suggest-text">Looks like another workspace.</span>
+              <div class="row-actions">
+                <button class="btn tiny" id="suggest-dismiss" type="button">Dismiss</button>
+                <button class="btn tiny primary" id="suggest-switch" type="button">Switch workspace</button>
+              </div>
             </div>
+            <form class="composer" id="composer">
+              <div class="slash-menu hidden" id="slash-menu" role="listbox" aria-label="Slash commands"></div>
+              <textarea id="composer-input" rows="1" aria-label="Message" placeholder="Message this workspace…"></textarea>
+              <div class="composer-actions">
+                <button class="btn tiny ghost" id="btn-slash" type="button"><svg class="i" aria-hidden="true"><use href="#i-slash" /></svg>Commands</button>
+                <button class="btn tiny ghost" id="btn-web" type="button" title="Search the web (/search)"><svg class="i" aria-hidden="true"><use href="#i-globe" /></svg>Web search</button>
+                <span class="composer-hint"><kbd>Shift</kbd> <kbd>Enter</kbd> for a new line</span>
+                <button class="send stop hidden" id="btn-stop" type="button" aria-label="Stop" title="Stop"><span class="stop-mark"></span></button>
+                <button class="send" id="btn-send" type="submit" aria-label="Send" title="Send (Enter)"><svg class="i" aria-hidden="true"><use href="#i-arrow-up" /></svg></button>
+              </div>
+            </form>
           </div>
-          <div class="suggest hidden" id="suggest-banner">
-            <span id="suggest-text">Looks like another workspace.</span>
-            <div>
-              <button class="btn tiny primary" id="suggest-switch" type="button">Switch workspace</button>
-              <button class="btn tiny" id="suggest-dismiss" type="button">Dismiss</button>
-            </div>
-          </div>
-          <form class="composer" id="composer">
-            <div class="slash-menu hidden" id="slash-menu"></div>
-            <textarea id="composer-input" rows="2" placeholder="Message this workspace…  Enter to send, Shift+Enter for a new line, / for commands"></textarea>
-            <div class="composer-actions">
-              <button class="btn ghost hidden" id="btn-stop" type="button">Stop</button>
-              <button class="btn primary" id="btn-send" type="submit">Send</button>
-            </div>
-          </form>
         </section>
 
         <section class="view" id="view-reminders">
@@ -105,9 +159,9 @@
             <p>Due items fire locally every 30 seconds. No model is involved.</p>
           </div>
           <form class="inline-form" id="reminder-form">
-            <input id="reminder-title" placeholder="Title" required />
-            <input id="reminder-when" placeholder="tomorrow 09:00 or +30m" required />
-            <select id="reminder-recurrence">
+            <input id="reminder-title" aria-label="Title" placeholder="What should I remind you about?" required />
+            <input id="reminder-when" class="narrow" aria-label="When" placeholder="tomorrow 09:00 or +30m" required />
+            <select id="reminder-recurrence" aria-label="Repeat">
               <option value="none">Once</option>
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -124,12 +178,12 @@
             <p>Inbox for the active workspace. Notes also append to the workspace markdown file.</p>
           </div>
           <form class="inline-form" id="idea-form">
-            <input id="idea-title" placeholder="Idea title" required />
-            <input id="idea-details" placeholder="Details (optional)" />
+            <input id="idea-title" aria-label="Idea title" placeholder="Idea title" required />
+            <input id="idea-details" aria-label="Details" placeholder="Details (optional)" />
             <button class="btn primary" type="submit">Add idea</button>
           </form>
           <form class="inline-form" id="note-form">
-            <input id="note-text" placeholder="Append a workspace note" required />
+            <input id="note-text" aria-label="Workspace note" placeholder="Append a workspace note" required />
             <button class="btn" type="submit">Save note</button>
           </form>
           <div class="card-list" id="idea-list"></div>
@@ -138,28 +192,47 @@
         <section class="view" id="view-memory">
           <div class="panel-head">
             <h2>Memory</h2>
-            <p>Search saved facts, edit PROFILE.md, and keep workspace notes on disk.</p>
+            <p>Saved facts, joined by the tags and words they share. Select a point to see what it connects to.</p>
           </div>
-          <form class="inline-form" id="memory-search-form">
-            <input id="memory-query" placeholder="Search memories" />
-            <button class="btn" type="submit">Search</button>
-          </form>
           <form class="inline-form" id="memory-add-form">
-            <input id="memory-content" placeholder="Save a memory to this workspace" required />
+            <input id="memory-content" aria-label="New memory" placeholder="Save a memory to this workspace" required />
             <button class="btn primary" type="submit">Save</button>
           </form>
+          <div class="graph-bar">
+            <div class="period-tabs" id="memory-scope" role="group" aria-label="Memories shown">
+              <button class="active" data-scope="all" type="button" aria-pressed="true">Everything</button>
+              <button data-scope="workspace" type="button" aria-pressed="false">This workspace</button>
+            </div>
+            <form class="inline-form" id="memory-search-form">
+              <input id="memory-query" aria-label="Search memories" placeholder="Search memories" />
+              <button class="btn" type="submit">Search</button>
+            </form>
+          </div>
+          <div class="graph hidden" id="memory-graph-box">
+            <canvas id="memory-graph" role="img" aria-label="Memory graph"></canvas>
+            <div class="graph-tools">
+              <button class="icon-btn" id="graph-in" type="button" aria-label="Zoom in" title="Zoom in (Ctrl + scroll)"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg></button>
+              <button class="icon-btn" id="graph-out" type="button" aria-label="Zoom out" title="Zoom out (Ctrl + scroll)"><svg class="i" aria-hidden="true"><use href="#i-minus" /></svg></button>
+              <button class="icon-btn" id="graph-fit" type="button" aria-label="Fit everything" title="Fit everything"><svg class="i" aria-hidden="true"><use href="#i-maximize" /></svg></button>
+            </div>
+            <div class="graph-key" aria-hidden="true"><span class="workspace">Workspace</span><span class="memory">Memory</span><span class="topic">Topic</span></div>
+          </div>
+          <div class="graph-caption">
+            <p id="memory-caption" aria-live="polite"></p>
+            <button class="btn tiny hidden" id="memory-clear" type="button">Show all</button>
+          </div>
           <div class="card-list" id="memory-list"></div>
           <div class="split-editors">
-            <label>PROFILE.md
-              <textarea id="profile-editor" rows="10"></textarea>
-            </label>
-            <label>Workspace notes
-              <textarea id="workspace-editor" rows="10"></textarea>
-            </label>
-          </div>
-          <div class="row-actions">
-            <button class="btn primary" id="btn-save-profile" type="button">Save profile</button>
-            <button class="btn" id="btn-save-workspace-md" type="button">Save workspace notes</button>
+            <div class="editor">
+              <label for="profile-editor">PROFILE.md</label>
+              <textarea id="profile-editor" rows="10" spellcheck="false"></textarea>
+              <button class="btn primary" id="btn-save-profile" type="button">Save profile</button>
+            </div>
+            <div class="editor">
+              <label for="workspace-editor">Workspace notes</label>
+              <textarea id="workspace-editor" rows="10" spellcheck="false"></textarea>
+              <button class="btn" id="btn-save-workspace-md" type="button">Save workspace notes</button>
+            </div>
           </div>
         </section>
 
@@ -169,21 +242,23 @@
             <p>Totals are summed in Python. The model never adds these numbers.</p>
           </div>
           <div class="summary-grid" id="health-summary"></div>
-          <form class="inline-form wrap" id="health-form">
-            <select id="health-category">
-              <option value="meal">Meal</option>
-              <option value="drink">Drink</option>
-              <option value="activity">Activity</option>
-              <option value="sleep">Sleep</option>
-              <option value="metric">Metric</option>
-              <option value="note">Note</option>
-            </select>
-            <input id="health-label" placeholder="Label" required />
-            <input id="health-qty" type="number" step="0.01" value="1" placeholder="Qty" />
-            <input id="health-unit" placeholder="Unit" />
-            <input id="health-kcal" type="number" step="0.01" value="0" placeholder="kcal" />
-            <input id="health-protein" type="number" step="0.01" value="0" placeholder="protein g" />
-            <input id="health-duration" type="number" step="0.01" value="0" placeholder="minutes" />
+          <form class="inline-form wrap labelled" id="health-form">
+            <label>Type
+              <select id="health-category">
+                <option value="meal">Meal</option>
+                <option value="drink">Drink</option>
+                <option value="activity">Activity</option>
+                <option value="sleep">Sleep</option>
+                <option value="metric">Metric</option>
+                <option value="note">Note</option>
+              </select>
+            </label>
+            <label class="grow">Label <input id="health-label" placeholder="Oats, evening walk…" required /></label>
+            <label>Quantity <input id="health-qty" type="number" step="0.01" value="1" /></label>
+            <label>Unit <input id="health-unit" placeholder="ml, bowl" /></label>
+            <label>kcal <input id="health-kcal" type="number" step="0.01" value="0" /></label>
+            <label>Protein g <input id="health-protein" type="number" step="0.01" value="0" /></label>
+            <label>Minutes <input id="health-duration" type="number" step="0.01" value="0" /></label>
             <button class="btn primary" type="submit">Log</button>
           </form>
           <div class="card-list" id="health-list"></div>
@@ -194,22 +269,22 @@
             <h2>Finance Log</h2>
             <p>Amounts use Decimal arithmetic quantized to 2 places. Default currency is INR.</p>
           </div>
-          <div class="period-tabs">
-            <button class="btn tiny active" data-period="day" type="button">Day</button>
-            <button class="btn tiny" data-period="month" type="button">Month</button>
-            <button class="btn tiny" data-period="all" type="button">All</button>
+          <div class="period-tabs" id="period-tabs" role="group" aria-label="Period">
+            <button data-period="day" type="button">Day</button>
+            <button class="active" data-period="month" type="button">Month</button>
+            <button data-period="all" type="button">All</button>
           </div>
-          <div class="summary-grid" id="finance-summary"></div>
+          <div class="ledger" id="finance-summary"></div>
           <form class="inline-form wrap" id="finance-form">
-            <select id="finance-kind">
+            <select id="finance-kind" aria-label="Kind">
               <option value="expense">Expense</option>
               <option value="income">Income</option>
               <option value="saving">Saving</option>
               <option value="planned">Planned</option>
             </select>
-            <input id="finance-amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
-            <input id="finance-category" placeholder="Category" />
-            <input id="finance-note" placeholder="Note" />
+            <input id="finance-amount" class="narrow" type="number" step="0.01" min="0.01" aria-label="Amount" placeholder="Amount" required />
+            <input id="finance-category" aria-label="Category" placeholder="Category" />
+            <input id="finance-note" aria-label="Note" placeholder="Note" />
             <button class="btn primary" type="submit">Add</button>
           </form>
           <div class="card-list" id="finance-list"></div>
@@ -227,15 +302,16 @@
             <label>Installed model tag
               <select id="set-model"></select>
             </label>
-            <label>NUM_CTX
-              <input id="set-num-ctx" type="number" min="512" step="512" />
-            </label>
-            <label class="check"><input id="set-auto-switch" type="checkbox" /> Auto-switch workspace on topic shift</label>
-            <label class="check"><input id="set-disable-think" type="checkbox" /> Disable model thinking (`think: false`)</label>
-            <label class="check"><input id="set-show-thinking" type="checkbox" /> Show thinking blocks in replies</label>
+            <div id="set-ctx-picker"></div>
+            <div class="switches">
+              <label class="check"><span>Allow web search (search queries are sent to an online search service)</span><input id="set-web-search" type="checkbox" role="switch" /></label>
+              <label class="check"><span>Auto-switch workspace on topic shift</span><input id="set-auto-switch" type="checkbox" role="switch" /></label>
+              <label class="check"><span>Let the model think before replying (slower)</span><input id="set-enable-think" type="checkbox" role="switch" /></label>
+              <label class="check"><span>Show the model's thinking and other hidden output</span><input id="set-show-thinking" type="checkbox" role="switch" /></label>
+            </div>
             <button class="btn primary" type="submit">Save settings</button>
           </form>
-          <div class="panel-head">
+          <div class="panel-head sub">
             <h3>Tool audit log</h3>
             <p>Read-only trace of deterministic tool calls.</p>
           </div>
@@ -244,32 +320,71 @@
       </main>
     </div>
 
-    <aside class="inspector hidden" id="inspector">
+    <aside class="inspector hidden" id="inspector" aria-label="Context Inspector">
       <div class="inspector-head">
         <h2>Context Inspector</h2>
-        <button class="icon-btn" id="btn-close-inspector" type="button">✕</button>
+        <button class="icon-btn" id="btn-close-inspector" type="button" aria-label="Close inspector"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg></button>
       </div>
       <div id="inspector-body" class="inspector-body">
         <p class="muted">Send a message to see the exact prompt budget for the last turn.</p>
       </div>
     </aside>
 
-    <div class="modal hidden" id="workspace-modal">
+    <dialog class="modal" id="workspace-modal" aria-labelledby="ws-modal-title">
       <form class="modal-card" id="workspace-form">
-        <h3>New workspace</h3>
-        <label>Name <input id="ws-name" required maxlength="80" /></label>
-        <label>Slug <input id="ws-slug" required maxlength="40" pattern="[a-z0-9_-]{1,40}" /></label>
-        <label>Description <input id="ws-desc" maxlength="200" /></label>
-        <label>Color <input id="ws-color" type="color" value="#6ea8fe" /></label>
-        <div class="row-actions">
+        <h3 id="ws-modal-title">New workspace</h3>
+        <label>Name <input id="ws-name" required maxlength="80" autocomplete="off" /></label>
+        <label>Slug <input id="ws-slug" required maxlength="40" pattern="[a-z0-9_\-]{1,40}" autocomplete="off" /></label>
+        <label>Description <input id="ws-desc" maxlength="200" autocomplete="off" /></label>
+        <div class="flame-field">
+          <label for="ws-color">Flame color</label>
+          <div class="swatches" id="ws-swatches">
+            <button type="button" data-color="#ff5314" title="Wildfire" aria-label="Wildfire"></button>
+            <button type="button" data-color="#ffab00" title="Solar gold" aria-label="Solar gold"></button>
+            <button type="button" data-color="#1fdb5f" title="Copper green" aria-label="Copper green"></button>
+            <button type="button" data-color="#1f9dff" title="Gas blue" aria-label="Gas blue"></button>
+            <button type="button" data-color="#c43dff" title="Potassium violet" aria-label="Potassium violet"></button>
+            <button type="button" data-color="#ff1f5a" title="Lithium red" aria-label="Lithium red"></button>
+            <input id="ws-color" type="color" value="#ff5314" title="Custom color" />
+          </div>
+        </div>
+        <div class="row-actions end">
           <button class="btn" id="ws-cancel" type="button">Cancel</button>
           <button class="btn primary" type="submit">Create</button>
         </div>
       </form>
-    </div>
+    </dialog>
 
-    <div class="toasts" id="toasts"></div>
+    <dialog class="modal" id="delete-thread-modal" aria-labelledby="delete-thread-title" aria-describedby="delete-thread-copy">
+      <form class="modal-card" id="delete-thread-form">
+        <h3 id="delete-thread-title">Delete this chat?</h3>
+        <p class="muted confirm-copy" id="delete-thread-copy"><strong id="delete-thread-name"></strong> and all its messages will be permanently deleted. Saved memories, notes, ideas, reminders and logs are kept.</p>
+        <div class="row-actions end">
+          <button class="btn" id="delete-thread-cancel" type="button" autofocus>Cancel</button>
+          <button class="btn danger" type="submit">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <form class="ctx-popover hidden" id="ctx-popover" role="dialog" aria-label="Context size">
+      <div id="pop-ctx-picker"></div>
+      <div class="row-actions end">
+        <button class="btn" id="ctx-cancel" type="button">Cancel</button>
+        <button class="btn primary" type="submit">Apply</button>
+      </div>
+    </form>
+
+    <dialog class="palette" id="palette" aria-label="Search and commands">
+      <div class="palette-field">
+        <svg class="i" aria-hidden="true"><use href="#i-search" /></svg>
+        <input id="palette-input" type="text" autocomplete="off" spellcheck="false" placeholder="Go to a workspace, thread or view" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Search and commands" />
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-list" id="palette-list" role="listbox"></div>
+    </dialog>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
   </div>
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=12"></script>
 </body>
 </html>

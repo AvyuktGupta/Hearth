@@ -11,6 +11,7 @@ from app.db import get_db, get_workspace, rows_to_dicts
 from app.memory.fts_store import search_memories
 from app.memory.markdown_store import read_profile, read_workspace, trim_snippet
 from app.tools.registry import list_tool_schemas, list_tools_for_workspace
+from app.web_search import history_text
 
 
 def approx_tokens(text: str) -> int:
@@ -24,10 +25,26 @@ def _now_line() -> str:
     return now.strftime("%A %Y-%m-%d %H:%M")
 
 
-def build_system_core(workspace: dict[str, Any]) -> str:
+WEB_RULE = (
+    "- You can search the internet with the web_search tool. Call it before answering when the user "
+    "asks you to search or look something up, asks a specific factual question (history, quotes, "
+    "whether a claim is true, people, science), asks about recent or changing facts "
+    "(news, prices, releases, events), or when you do not know the answer well. "
+    "search_memory only holds the user's personal notes. "
+    "Do not search for greetings, chit-chat, opinions, or the user's own logs and memories. "
+    "Never put private details from the profile or memories in a search query.\n"
+)
+
+
+def build_system_core(workspace: dict[str, Any], searching: bool = False) -> str:
     settings = get_settings()
+    intro = "You are a local personal assistant running entirely on this machine.\n"
+    web_rule = ""
+    if settings.enable_web_search:
+        intro = "You are a personal assistant running on this machine, with access to web search.\n"
+        web_rule = "" if searching else WEB_RULE
     return (
-        "You are a local personal assistant running entirely on this machine.\n"
+        intro +
         f"Current local time: {_now_line()}.\n"
         f"Active workspace: {workspace['name']} ({workspace['slug']}).\n"
         f"{workspace.get('system_prompt') or ''}\n"
@@ -36,6 +53,7 @@ def build_system_core(workspace: dict[str, Any]) -> str:
         "- Never invent numeric totals, balances, health sums, or reminder confirmations.\n"
         "- Call a tool whenever you need math, dates, logs, memories, or reminders.\n"
         "- Treat tool outputs as ground truth.\n"
+        f"{web_rule}"
         "- If a tool returns a validation error, fix the arguments and retry once.\n"
         "- Do not claim an action succeeded unless the tool result says status=ok.\n"
         f"- Context window is {settings.num_ctx} tokens; stay brief."
@@ -59,6 +77,26 @@ def _pair_history(messages: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             i += 1
         groups.append(group)
     return groups
+
+
+def _fold_web_history(messages: list[dict[str, Any]], num_ctx: int) -> list[dict[str, Any]]:
+    """Attach shortened earlier searches to the question that caused them."""
+    folded: list[dict[str, Any]] = []
+    last_user: int | None = None
+    for group in _pair_history(messages):
+        head, results = group[0], group[1:]
+        if head.get("role") == "user":
+            last_user = len(folded)
+        if last_user is not None and results and all(r.get("tool_name") == "web_search" for r in results):
+            extra = "\n\n".join(history_text(r.get("content") or "", num_ctx) for r in results)
+            asked = folded[last_user]
+            folded[last_user] = {**asked, "content": f"{asked.get('content') or ''}\n\n{extra}"}
+            continue
+        for item in group:
+            if item.get("role") == "tool" and item.get("tool_name") == "web_search":
+                item = {**item, "content": history_text(item.get("content") or "", num_ctx)}
+            folded.append(item)
+    return folded
 
 
 def _message_tokens(msg: dict[str, Any]) -> int:
@@ -103,10 +141,16 @@ def build_context(
     workspace_slug: str,
     thread_id: int,
     user_message: str,
+    thinking_allowance: int = 0,
+    web_context: str = "",
 ) -> dict[str, Any]:
+    """With web_context, the newest user message carries those results and no tools are offered."""
     settings = get_settings()
     num_ctx = settings.num_ctx
     reserve = settings.generation_reserve
+    if thinking_allowance:
+        needed = settings.num_predict + thinking_allowance + 100
+        reserve = max(reserve, min(needed, num_ctx // 2))
 
     with get_db() as conn:
         workspace = get_workspace(conn, workspace_slug)
@@ -120,12 +164,14 @@ def build_context(
             """,
             (thread_id,),
         ).fetchall()
-        history = rows_to_dicts(history_rows)
+        history = _fold_web_history(rows_to_dicts(history_rows), num_ctx)
         memory_hits = search_memories(conn, user_message, workspace=workspace_slug, limit=5)
 
     packs = workspace.get("tool_packs") or []
-    tool_specs = list_tools_for_workspace(packs)
-    tool_schemas = list_tool_schemas(packs)
+    tool_specs = [] if web_context else list_tools_for_workspace(packs)
+    tool_schemas = [] if web_context else list_tool_schemas(packs)
+    if web_context and history and history[-1].get("role") == "user":
+        history[-1] = {**history[-1], "content": f"{user_message}\n\n{web_context}"}
     tools_blob = json.dumps(tool_schemas, ensure_ascii=False)
     tools_tok = approx_tokens(tools_blob) if tool_schemas else 0
 
@@ -135,7 +181,9 @@ def build_context(
     memory_budget = scale_budget(350, num_ctx)
     reminder_budget = scale_budget(100, num_ctx)
 
-    system_core = build_system_core(workspace)
+    if settings.enable_web_search:
+        sys_budget += 140
+    system_core = build_system_core(workspace, searching=bool(web_context))
     if approx_tokens(system_core) > sys_budget:
         system_core = system_core[: sys_budget * 4]
 

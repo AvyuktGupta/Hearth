@@ -1,4 +1,7 @@
-"""Deterministic slash commands. Zero GPU / LLM calls."""
+"""Deterministic slash commands. Zero GPU / LLM calls.
+
+A valid `/search` is the one exception: app.main runs it as a chat turn.
+"""
 
 from __future__ import annotations
 
@@ -17,9 +20,11 @@ from app.memory.markdown_store import (
 from app.tools.math_tool import MathError, format_decimal, safe_eval
 from app.tools.registry import list_tools_for_workspace
 from app.tools.scheduler_tools import ReminderParseError, parse_when, to_iso
+from app.web_search import MAX_QUERY
 
 COMMANDS = [
     ("/help", "List slash commands"),
+    ("/search <query>", "Search the web and answer from the results (uses the model)"),
     ("/switch <slug>", "Switch active workspace"),
     ("/new [title]", "Start a new thread in the current workspace"),
     ("/remember <text>", "Save text to current workspace memory"),
@@ -32,8 +37,22 @@ COMMANDS = [
 ]
 
 
+SEARCH_COMMANDS = {"/search", "/web", "/google"}
+
+
 def is_slash(message: str) -> bool:
     return (message or "").lstrip().startswith("/")
+
+
+def search_query(message: str) -> str | None:
+    """The query of a `/search` command that is ready to run, else None."""
+    parts = (message or "").strip().split(maxsplit=1)
+    if len(parts) < 2 or parts[0].lower() not in SEARCH_COMMANDS:
+        return None
+    query = " ".join(parts[1].split())
+    if len(query) > MAX_QUERY or not get_settings().enable_web_search:
+        return None
+    return query
 
 
 async def handle_slash(
@@ -47,9 +66,18 @@ async def handle_slash(
     arg = parts[1].strip() if len(parts) > 1 else ""
 
     if cmd == "/help":
-        lines = ["Slash commands (no model call):"]
+        lines = ["Slash commands (only `/search` calls the model):"]
         lines.extend(f"- `{name}` — {desc}" for name, desc in COMMANDS)
         return _ok("\n".join(lines), workspace_slug, thread_id)
+
+    if cmd in SEARCH_COMMANDS:
+        if not get_settings().enable_web_search:
+            reply = "Web search is turned off. You can turn it on in Settings."
+        elif not arg:
+            reply = "Usage: `/search <query>`, for example `/search latest Python release`"
+        else:
+            reply = f"That search is too long. Keep it under {MAX_QUERY} characters."
+        return _ok(reply, workspace_slug, thread_id, ok=False)
 
     if cmd == "/switch":
         return _switch(arg, thread_id)

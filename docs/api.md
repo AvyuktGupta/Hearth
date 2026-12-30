@@ -2,7 +2,7 @@
 
 ## What it is
 
-The FastAPI app serves the UI and a JSON API under `/api`. The browser uses this API for every feature. Some routes exist only for API clients: workspace patch/delete, thread delete, extra snooze duration, optional log days, and settings fields the form does not send.
+The FastAPI app serves the UI and a JSON API under `/api`. The browser uses this API for every feature. Some routes exist only for API clients: workspace patch/delete, extra snooze duration, optional log days, and settings fields the form does not send.
 
 The server is meant to run on localhost. Write methods (`POST`, `PUT`, `PATCH`, `DELETE`) are rejected with 403 when `Sec-Fetch-Site` is present and is not `same-origin` or `none`.
 
@@ -27,12 +27,17 @@ JSON bodies use `Content-Type: application/json`. Examples below use `curl`.
 |--------|------|---------|
 | GET | `/api/health` | App ok flag, provider health, local time |
 | GET | `/api/system/status` | Pills: model, GPU, `NUM_CTX`, setup flag |
+| POST | `/api/system/model/load` | Load the configured Ollama model without generating text. Returns the new status |
+| POST | `/api/system/model/unload` | Unload optional `{"model": "<tag>"}`, or the model shown in status. Returns the new status |
 | GET | `/api/settings` | Current settings subset |
 | POST | `/api/settings` | Persist allowed overrides |
 | GET | `/api/audit-logs?limit=` | Tool audit, default 50, max 200 |
+| GET | `/api/context/limits` | `model`, `min`, `max`, `known`, `default`, `num_ctx` for the active model or `?model=<tag>` |
 | GET | `/api/context/last` | Last model-turn debug object, or `{}` |
 
-`POST /api/settings` fields: `ollama_model`, `ollama_base_url`, `num_ctx`, `auto_switch_workspace`, `ollama_disable_think`, `show_thinking`, `llm_provider`.
+`POST /api/settings` fields: `ollama_model`, `ollama_base_url`, `num_ctx`, `auto_switch_workspace`, `ollama_disable_think`, `show_thinking`, `enable_web_search`, `llm_provider`. `num_ctx` is saved for the target model and must fall inside its range, otherwise the API returns 400. `/api/system/status` also reports `ctx_min`, `ctx_max`, `ctx_max_known`, and `can_toggle_model`.
+
+The load and unload routes return 400 when no model is configured or the provider is not Ollama, 409 during a reply or another load or unload, and 502 when Ollama fails. Unloading a model that is not loaded succeeds without doing anything.
 
 ### Workspaces and threads
 
@@ -55,7 +60,7 @@ UI-missing workspace update:
 curl -X PATCH http://127.0.0.1:8000/api/workspaces/journal -H "Content-Type: application/json" -d "{\"tool_packs\": [\"core_memory\", \"scheduler\", \"math\"], \"system_prompt\": \"You are a journal assistant. Be concise.\"}"
 ```
 
-UI-missing thread delete:
+Thread delete:
 
 ```bash
 curl -X DELETE http://127.0.0.1:8000/api/threads/3
@@ -66,11 +71,13 @@ curl -X DELETE http://127.0.0.1:8000/api/threads/3
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/chat` | One turn, full JSON reply |
-| POST | `/api/chat/stream` | SSE: `meta`, optional `tools`, `token`, `done` |
+| POST | `/api/chat/stream` | SSE: `meta`, optional `thinking` and `thinking_sync`, optional `tools`, `token`, `done` |
 
 Body: `{ "message": "...", "workspace_slug": "general", "thread_id": null }`. Message length 1–8000.
 
-Slash messages return `"slash": true` and skip the model.
+Slash messages return `"slash": true` and skip the model. A valid `/search` runs as a normal chat turn instead. While a search runs, the stream sends `status` events whose `content` is the label to show, or empty when done.
+
+Model replies and stored messages include `thinking`, a list of `{ "kind", "text", "label"? }` blocks. `kind` is `thinking`, `interim` (text written with a tool call), `other`, or `note`. During a stream, `thinking` events carry a text chunk in `content` and `thinking_sync` events replace the list so far.
 
 ### Memories and markdown
 
@@ -80,6 +87,7 @@ Slash messages return `"slash": true` and skip the model.
 | POST | `/api/memories` | Create; `workspace_slug` null means global |
 | DELETE | `/api/memories/{id}` | Delete |
 | GET | `/api/memories/search?q=&workspace=` | FTS, server limit 20 |
+| GET | `/api/memories/graph?workspace=` | `nodes`, `links`, and counts for the Memory page; without workspace, covers everything |
 | GET | `/api/memory-files/{name}` | `PROFILE.md` or workspace markdown |
 | PUT | `/api/memory-files/{name}` | Replace file, content max 100000 |
 
@@ -147,7 +155,7 @@ curl -X POST http://127.0.0.1:8000/api/reminders/1/snooze -H "Content-Type: appl
 ## What you can do
 
 - Drive every UI feature from HTTP
-- Do the UI-missing jobs: patch/delete workspaces, delete threads, snooze `+1d`, log health/finance on another day, pin or globalize a memory, set idea `target_date`, switch `llm_provider`
+- Do the UI-missing jobs: patch/delete workspaces, snooze `+1d`, log health/finance on another day, pin or globalize a memory, set idea `target_date`, switch `llm_provider`
 - Subscribe to reminder events
 
 ## What you cannot do

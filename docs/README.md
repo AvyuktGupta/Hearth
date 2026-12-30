@@ -27,7 +27,7 @@ Four ways to act on a feature:
 | Path | Needs the model? | Typical use |
 |------|------------------|-------------|
 | Browser UI | No, except sending a normal chat message | Forms, lists, Settings |
-| Slash command in chat | No | `/help`, `/remind`, `/calc`, `/switch` |
+| Slash command in chat | No, except `/search` | `/help`, `/remind`, `/calc`, `/switch` |
 | Chat tools | Yes — the model must call them | “Log lunch”, “remind me tomorrow” |
 | HTTP API | No | Actions the UI does not expose |
 
@@ -42,10 +42,11 @@ Slash commands and CRUD views work with the backend running even when Ollama is 
 | [Chat](chat.md) | Streaming replies, tool loop, suggestion banner |
 | [Workspaces](workspaces.md) | Seeded topics, create, switch, auto-switch |
 | [Threads](threads.md) | Per-workspace chats |
-| [Slash commands](slash-commands.md) | All 10 commands and reminder time formats |
+| [Slash commands](slash-commands.md) | All 11 commands and reminder time formats |
 | [Tools](tools.md) | Packs, 17 tools, schema cap, audit log |
+| [Web search](web-search.md) | `/search`, automatic lookups, providers, privacy |
 | [Reminders](reminders.md) | Create, fire, snooze, recurrence, alerts |
-| [Memory](memory.md) | FTS facts, PROFILE.md, workspace notes |
+| [Memory](memory.md) | Memory graph, FTS facts, PROFILE.md, workspace notes |
 | [Ideas and notes](ideas-and-notes.md) | Idea inbox and `/note` |
 | [Health log](health.md) | Meals, drinks, activity, Python totals |
 | [Finance log](finance.md) | Income, expense, saving, planned, Decimal totals |

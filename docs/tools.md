@@ -37,7 +37,7 @@ If a workspace lacks a pack, the model cannot use those tools. Philosophy and ne
 2. Fill remaining slots in pack order
 3. Sort the chosen set by pack, priority, and name
 
-If `ENABLE_WEB_SEARCH=true`, the `web` pack is added even when the workspace did not list it. If the flag is false, `web` is stripped.
+If `ENABLE_WEB_SEARCH=true` (the default), the `web` pack is put first in every workspace, even when the workspace did not list it. If the flag is false, `web` is stripped.
 
 A tool that belongs to a workspace pack can still run if the model names it, even when it was trimmed from the schema list.
 
@@ -75,7 +75,7 @@ A tool that belongs to a workspace pack can still run if the model names it, eve
 
 **`list_finance_entries`** — `period`, `limit` 1–50.
 
-**`web_search`** — `query` 1–200. Present only when web search is enabled. Always returns an error in this build: no provider is configured, and the tool performs no HTTP.
+**`web_search`** — `query` 1–400. Returns numbered results with title, URL, date, and an excerpt. At most 2 searches per turn; after a search, other tools are paused until the next message. See [Web search](web-search.md).
 
 ### Math limits (`calculate` and `/calc`)
 
@@ -95,7 +95,7 @@ Bad arguments return `status: validation_error` with a `fix` string. The system 
 - The registry, pack names, priorities, and argument schemas
 - Seeded workspace → pack mapping
 - Default cap of 6 schemas and 4 tool steps
-- Web search stub error strings
+- Web search providers and limits
 - Semantic search stub (`semantic_hits` is always `[]`)
 
 ## Dynamic
@@ -110,12 +110,12 @@ Bad arguments return `status: validation_error` with a `fix` string. The system 
 - Let the model log, search, calculate, and remind through tools
 - See every call in the audit log
 - Raise or lower the schema cap in `.env` (still clamped to 6)
-- Enable the web pack flag (the tool still cannot search)
+- Let the model search the web, or turn that off in Settings
 
 ## What you cannot do
 
-- Call tools from a slash command other than `/calc` (which uses the math evaluator directly)
-- Get real web results or semantic hits in this build
+- Call tools from a slash command other than `/search` and `/calc` (which uses the math evaluator directly)
+- Get semantic hits in this build
 - Log a health or finance row for a past day through the tools (tools always use today; the health/finance HTTP APIs accept an optional `day`)
 - Filter `list_reminders` by workspace
 - Exceed 6 tool schemas per turn

@@ -27,6 +27,8 @@ data/
 
 Tables: `workspaces`, `threads`, `messages`, `memories`, `ideas`, `reminders`, `health_logs`, `finance_logs`, `tool_audit_log`, `settings`, plus FTS5 `memories_fts`.
 
+`messages.thinking_json` holds the thinking and other side output for a reply. The column is added to older databases on startup.
+
 Foreign keys are on. Deleting a workspace deletes its threads; deleting a thread deletes its messages.
 
 The five seed workspaces are inserted only when their slug is missing.

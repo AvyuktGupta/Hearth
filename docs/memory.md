@@ -16,14 +16,32 @@ Semantic search is a stub. Turning `SEMANTIC_SEARCH_ENABLED` on still returns no
 
 Open **Memory**.
 
+### The graph
+
+The page draws saved memories as a graph that rearranges itself as memories are added and removed.
+
+- **Large rings** are workspaces. Memories without a workspace gather around **All workspaces**
+- **Solid points** are memories, in their workspace's color. Pinned ones have a bright center
+- **Small circles** are topics. Every tag is a topic, and so is any word that two or more memories share
+
+Topics come from text matching in Python; the model is not involved. Upper and lower case and simple plurals count as the same word, and common words are skipped. Two memories about the same thing in different words are not joined unless you give them the same tag.
+
+- **Everything** shows all workspaces; **This workspace** shows the active one plus global memories
+- Point at a node to light up what it connects to. Click it to keep it lit and list its memories below. For a memory, that includes others that share a topic with it
+- Drag a node to move it, drag the background to pan, and use **Ctrl** + scroll or the buttons to zoom. The corner button fits everything again
+- Point at a card in the list to find its node
+- **Show all** clears a selection or search
+
+The graph holds up to 200 memories (pinned, then newest) and the 48 most shared topics. The caption says when some are left out.
+
 ### Search and save facts
 
-- **Search memories** + **Search** runs FTS against the active workspace plus global rows
-- Leave the query empty to list recent memories for this workspace plus global
+- **Search memories** + **Search** runs FTS over the memories in scope, lights up the hits, and lists up to 20
+- Clear the query to list everything in scope again
 - **Save a memory to this workspace** + **Save** stores a workspace-scoped fact
 - **Delete** on a card removes that row
 
-Cards show the workspace slug, or `global` when the row has no workspace.
+Cards show the workspace name, or `All workspaces` when the row has no workspace, plus any tags and pin.
 
 `/remember <text>` saves to the current workspace with empty tags and `pinned=0`.
 
@@ -77,6 +95,7 @@ FTS queries keep at most 12 tokens of length 2 or more, strip special operators,
 
 ## What you can do
 
+- See how saved facts connect across workspaces
 - Save, search, and delete facts from the Memory view
 - Save a fact with `/remember` without the model
 - Ask the model to save, search, or list pinned memories

@@ -15,7 +15,8 @@ import httpx
 
 from app.config import Settings
 from app.llm.base import LLMNotConfigured, LLMProvider, LLMUnreachable
-from app.llm.ollama_provider import normalize_tool_calls, strip_think
+from app.llm.ollama_provider import normalize_tool_calls
+from app.llm.thinking import parse_message
 
 
 class OpenAICompatProvider(LLMProvider):
@@ -96,11 +97,10 @@ class OpenAICompatProvider(LLMProvider):
             payload["tools"] = tools
         data = await self._post("/v1/chat/completions", payload)
         choice = ((data.get("choices") or [{}])[0]).get("message") or {}
-        content = choice.get("content") or ""
-        if not self.settings.show_thinking:
-            content = strip_think(content)
+        content, thinking = parse_message(choice)
         return {
             "content": content,
+            "thinking": thinking,
             "tool_calls": normalize_tool_calls(choice.get("tool_calls")),
             "raw": data,
         }
@@ -113,11 +113,16 @@ class OpenAICompatProvider(LLMProvider):
         # Tool loops stay non-streaming; this path is for the final text reply.
         result = await self.chat(messages, tools=tools)
         content = result.get("content") or ""
+        thinking = result.get("thinking") or []
+        for item in thinking:
+            if item["kind"] == "thinking":
+                yield {"type": "thinking", "content": item["text"]}
         if content:
             yield {"type": "token", "content": content}
         yield {
             "type": "done",
             "content": content,
+            "thinking": thinking,
             "tool_calls": result.get("tool_calls") or [],
         }
 

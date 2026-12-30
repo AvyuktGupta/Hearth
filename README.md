@@ -7,11 +7,13 @@ Hearth is a standalone local chat assistant for a Windows PC with a 4 GB VRAM GP
 - Multi-topic workspaces: General, Health, Philosophy, Plans & Ideas, Finance, plus workspaces you create
 - Token-budgeted context so a 4096-token window does not silently overflow
 - Deterministic tools for memory, reminders, math, health logs, and finance totals
-- Slash commands (`/help`, `/remind`, `/calc`, `/switch`, …) that never call the model
+- Web search, either with `/search <query>` or whenever the model needs information it lacks. No API key required
+- Slash commands (`/help`, `/remind`, `/calc`, `/switch`, …) that, apart from `/search`, never call the model
 - Local reminders with in-browser alerts and optional Windows toasts
 - A Context Inspector that shows exactly what the model saw on the last turn
+- A Thinking panel above each reply that shows the model's reasoning and any other output left out of the final answer
 
-The LLM is invoked only when you send a chat message. There is no background summarization, no automatic `ollama pull`, and no CPU embedding or voice stack.
+The LLM generates text only when you send a chat message, and you can preload or unload it by clicking the GPU pill. There is no background summarization, no automatic `ollama pull`, and no CPU embedding or voice stack.
 
 ## Requirements
 
@@ -50,11 +52,11 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ## Confirm 100% GPU execution
 
-1. Start Ollama and load your model (send any chat message, or run `ollama run <tag>` once).
+1. Start Ollama and load your model (click the GPU pill in the top bar, send any chat message, or run `ollama run <tag>` once).
 2. Look at the top status bar. The GPU pill should read like `100% GPU · 2.1 GB`.
 3. If the pill warns about CPU offload, lower `NUM_CTX`, pick a smaller model, or free VRAM. Partial CPU offload is a warning, not a silent fallback.
 
-You can also run `/status` in chat.
+You can also run `/status` in chat. Clicking the GPU pill again unloads the model and frees its memory.
 
 ## Upgrade the brain later
 
@@ -74,7 +76,7 @@ No application code rewrite is required.
 
 ## Offline smoke tests
 
-These tests do not need Ollama:
+These tests do not need Ollama or an internet connection:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\smoke_test.py
@@ -93,8 +95,9 @@ Runtime state lives in `data/` (git-ignored):
 
 - `NUM_CTX=4096`, `NUM_PREDICT=512`, `TEMPERATURE=0.3`, `KEEP_ALIVE=30m`
 - At most 6 tool schemas per turn
-- `OLLAMA_DISABLE_THINK=true`
-- Web search and semantic search stay off until you opt in after a hardware upgrade
+- Model thinking is on and adds up to 768 generation tokens. Set `OLLAMA_DISABLE_THINK=true` or turn it off in Settings for faster replies
+- Web search results are sized to fit `NUM_CTX`. Turn search off in Settings to keep everything offline
+- Semantic search stays off until you opt in after a hardware upgrade
 
 ## Documentation
 

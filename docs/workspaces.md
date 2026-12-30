@@ -15,7 +15,7 @@ A workspace is a topic room: its own system prompt, tool packs, color, threads, 
 
 ### Create
 
-1. Click **+ New**
+1. Click **+** next to **Workspaces**
 2. Fill **Name**, **Slug**, **Description**, **Color**
 3. Click **Create**
 
@@ -27,11 +27,11 @@ On an empty database the app inserts five workspaces:
 
 | Slug | Name | Tool packs | Color |
 |------|------|------------|-------|
-| `general` | General | `core_memory`, `scheduler`, `math` | `#6ea8fe` |
-| `health` | Health | `health`, `core_memory`, `scheduler` | `#3dd68c` |
-| `philosophy` | Philosophy | `core_memory` | `#c4a1ff` |
-| `plans` | Plans & Ideas | `core_memory`, `scheduler`, `math` | `#f0b429` |
-| `finance` | Finance | `finance`, `math`, `core_memory`, `scheduler` | `#5ee0c5` |
+| `general` | General | `core_memory`, `scheduler`, `math` | `#ff5314` |
+| `health` | Health | `health`, `core_memory`, `scheduler` | `#1fdb5f` |
+| `philosophy` | Philosophy | `core_memory` | `#c43dff` |
+| `plans` | Plans & Ideas | `core_memory`, `scheduler`, `math` | `#ffab00` |
+| `finance` | Finance | `finance`, `math`, `core_memory`, `scheduler` | `#1f9dff` |
 
 Each seed also has a description and a system prompt in `app/db.py`. Seeds are inserted only when that slug is missing. Editing a seed row later is not overwritten on restart.
 

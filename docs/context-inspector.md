@@ -2,18 +2,18 @@
 
 ## What it is
 
-The Context Inspector shows the token budget and injected extras for the last chat turn that built a prompt. Slash commands do not rebuild context, so a slash reply leaves the previous inspector payload in place.
+The Context Inspector shows the token budget and injected extras for the last chat turn that built a prompt. Slash commands other than `/search` do not rebuild context, so a slash reply leaves the previous inspector payload in place.
 
 The empty hint is: `Send a message to see the exact prompt budget for the last turn.`
 
 ## How to use it
 
-1. Send a normal chat message (not a slash command)
+1. Send a normal chat message (or `/search`)
 2. Click **Inspector** in the top bar
 3. Read the definition list
 4. Close with **✕**
 
-The context pill in the top bar shows `total_est_tok / NUM_CTX` from the same payload.
+The context pill in the top bar shows `total_est_tok` from the same payload against the context size currently in use. The inspector's `NUM_CTX` row keeps the size used on that turn.
 
 On page load the UI also fetches `GET /api/context/last`. That object lives in the server process. Restarting the server empties it until the next model turn.
 
@@ -38,9 +38,9 @@ Counts are estimates (`characters / 4`), not the model’s tokenizer.
 Budgets at 4096 context, scaled when `NUM_CTX` changes:
 
 - System 350, profile 120, workspace 200, memories 350, reminders 100
-- Generation reserve 700
+- Generation reserve 700. While Ollama thinking is active it grows to `NUM_PREDICT` + the thinking allowance + 100, up to half of `NUM_CTX`
 - History gets whatever remains, with a floor of 64
-- Hard cap: never exceed `NUM_CTX - 700`; oldest history is dropped first
+- Hard cap: never exceed `NUM_CTX` minus the reserve; oldest history is dropped first
 
 ## Static
 
@@ -68,7 +68,7 @@ Budgets at 4096 context, scaled when `NUM_CTX` changes:
 - Inspect a turn that has not happened yet
 - See the full raw prompt text in the Inspector (it shows counts and injected memory/tool lists)
 - Treat the estimate as an exact tokenizer count
-- Expect slash commands to refresh the inspector
+- Expect slash commands other than `/search` to refresh the inspector
 - Keep the last payload across a server restart
 
 ## Related

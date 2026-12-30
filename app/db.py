@@ -21,7 +21,7 @@ WORKSPACE_SEEDS: list[dict[str, Any]] = [
             "quick lookups in memory, reminders, and light math. Keep answers short."
         ),
         "tool_packs": ["core_memory", "scheduler", "math"],
-        "color": "#6ea8fe",
+        "color": "#ff5314",
         "sort_order": 1,
     },
     {
@@ -33,7 +33,7 @@ WORKSPACE_SEEDS: list[dict[str, Any]] = [
             "and metrics only through tools. Never invent calorie, protein, or duration totals."
         ),
         "tool_packs": ["health", "core_memory", "scheduler"],
-        "color": "#3dd68c",
+        "color": "#1fdb5f",
         "sort_order": 2,
     },
     {
@@ -45,7 +45,7 @@ WORKSPACE_SEEDS: list[dict[str, Any]] = [
             "reading notes, and save durable insights to memory when asked."
         ),
         "tool_packs": ["core_memory"],
-        "color": "#c4a1ff",
+        "color": "#c43dff",
         "sort_order": 3,
     },
     {
@@ -57,7 +57,7 @@ WORKSPACE_SEEDS: list[dict[str, Any]] = [
             "and set reminders. Use tools for dates and math; do not invent deadlines."
         ),
         "tool_packs": ["core_memory", "scheduler", "math"],
-        "color": "#f0b429",
+        "color": "#ffab00",
         "sort_order": 4,
     },
     {
@@ -69,7 +69,7 @@ WORKSPACE_SEEDS: list[dict[str, Any]] = [
             "tools. Never add amounts yourself; quote tool totals exactly."
         ),
         "tool_packs": ["finance", "math", "core_memory", "scheduler"],
-        "color": "#5ee0c5",
+        "color": "#1f9dff",
         "sort_order": 5,
     },
 ]
@@ -268,6 +268,9 @@ def init_db(path: Path | None = None) -> None:
     with get_db(path) as conn:
         conn.executescript(SCHEMA_SQL)
         conn.executescript(FTS_SQL)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(messages)")}
+        if "thinking_json" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN thinking_json TEXT")
         _seed_workspaces(conn)
         _ensure_default_threads(conn)
 

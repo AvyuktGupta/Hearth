@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
 from app.db import get_db, now_iso
 from app.memory.fts_store import list_pinned, search_memories
 from app.memory.markdown_store import append_daily
@@ -65,7 +66,7 @@ def save_memory(args: SaveMemoryArgs, ctx: dict[str, Any]) -> dict[str, Any]:
 
 @tool(
     name="search_memory",
-    description="Keyword-search saved memories. Prefer this before answering from recall.",
+    description="Search only the personal notes the user saved earlier. Contains no general knowledge.",
     pack="core_memory",
     args_model=SearchMemoryArgs,
     priority=20,
@@ -78,7 +79,13 @@ def search_memory(args: SearchMemoryArgs, ctx: dict[str, Any]) -> dict[str, Any]
     semantic = get_semantic_index().search(
         args.query, ctx.get("workspace_slug"), limit=args.limit
     )
-    return {"status": "ok", "hits": hits, "semantic_hits": semantic}
+    result: dict[str, Any] = {"status": "ok", "hits": hits, "semantic_hits": semantic}
+    if not hits and not semantic and get_settings().enable_web_search:
+        result["hint"] = (
+            "Nothing saved. If this is a question about the world (history, facts, quotes, people), "
+            "call web_search now. Do not guess."
+        )
+    return result
 
 
 @tool(

@@ -16,14 +16,21 @@ Fields the form actually saves:
 |-------|---------|--------|
 | **Ollama URL** | `OLLAMA_BASE_URL` | Must start with `http://` or `https://` |
 | **Installed model tag** | `OLLAMA_MODEL` | Options come from the live installed-tag list |
-| **NUM_CTX** | `NUM_CTX` | Minimum 512, step 512 on the form |
+| **Context size (tokens)** | `NUM_CTX` for the selected model | Any whole number from 512 to the model's maximum |
+| **Allow web search** | `ENABLE_WEB_SEARCH` | Default on. See [Web search](web-search.md) |
 | **Auto-switch workspace on topic shift** | `AUTO_SWITCH_WORKSPACE` | Default off |
-| **Disable model thinking (`think: false`)** | `OLLAMA_DISABLE_THINK` | Default on |
-| **Show thinking blocks in replies** | `SHOW_THINKING` | Default off; when off, `<think>…</think>` is stripped |
+| **Let the model think before replying (slower)** | `OLLAMA_DISABLE_THINK` | Default on (`OLLAMA_DISABLE_THINK=false`); turning it off sends `think: false` |
+| **Show the model's thinking and other hidden output** | `SHOW_THINKING` | Default on; turning it off hides the Thinking panel but keeps saving the output |
 
 Click **Save settings**. A toast says `Settings saved`. Status pills refresh.
 
 If the installed-tag list is empty, the model `<select>` shows `Select an installed tag` and you cannot pick a new tag until Ollama returns models.
+
+### Context size
+
+The range follows the model picked in **Installed model tag**, before you save. Drag the slider, type an exact value, click **Min** or **Max**, or choose a preset. The same control opens when you click the context pill in the top bar.
+
+Hearth reads the maximum from Ollama. Models do not publish a minimum, so the floor is 512. Each model remembers its own size. A model you have not adjusted starts at the `.env` value of `NUM_CTX` (4096 by default), lowered to the model's maximum when needed. If the server does not report a maximum, the range stops at 131072.
 
 ### Tool audit log
 
@@ -38,7 +45,7 @@ The setup banner only saves `ollama_model`. Use Settings for URL, context size, 
 ## Static
 
 - Form labels and checkbox copy
-- POST validation: `NUM_CTX` 512–131072, Ollama URL must be http(s)
+- POST validation: `num_ctx` from 512 to the model's maximum (131072 when unknown), Ollama URL must be http(s)
 - Secrets such as `OPENAI_COMPAT_API_KEY` are never written to SQLite
 - Audit log is append-only from the app’s point of view; the UI cannot clear it
 
@@ -53,12 +60,12 @@ The setup banner only saves `ollama_model`. Use Settings for URL, context size, 
 - Point Hearth at a different local Ollama URL
 - Switch among installed tags without editing `.env`
 - Raise `NUM_CTX` if VRAM allows
-- Turn auto-switch, think-disable, and thinking display on or off
+- Turn auto-switch, model thinking, and thinking display on or off
 - Inspect recent tool calls
 
 ## What you cannot do
 
-- Change `LLM_PROVIDER`, `NUM_PREDICT`, `TEMPERATURE`, `KEEP_ALIVE`, `MAX_TOOLS_PER_TURN`, `MAX_TOOL_STEPS`, `ENABLE_WEB_SEARCH`, `SEMANTIC_SEARCH_ENABLED`, or `DEFAULT_CURRENCY` from this form
+- Change `LLM_PROVIDER`, `NUM_PREDICT`, `TEMPERATURE`, `KEEP_ALIVE`, `MAX_TOOLS_PER_TURN`, `MAX_TOOL_STEPS`, `SEMANTIC_SEARCH_ENABLED`, or `DEFAULT_CURRENCY` from this form
 - Store an OpenAI-compat API key in Settings
 - Download a model from Settings
 - Edit `.env` from the UI

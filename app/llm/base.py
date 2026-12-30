@@ -21,6 +21,8 @@ class LLMNotConfigured(LLMError):
 
 class LLMProvider(ABC):
     name: str = "base"
+    # Whether load_model and unload_model can control the model in memory.
+    can_toggle_model: bool = False
 
     @abstractmethod
     async def health(self) -> dict[str, Any]:
@@ -34,13 +36,21 @@ class LLMProvider(ABC):
     async def process_status(self) -> dict[str, Any]:
         """Return loaded-model / GPU offload status."""
 
+    async def load_model(self) -> None:
+        """Load the configured model into memory without generating text."""
+        raise LLMError("This provider cannot load or unload models on request.")
+
+    async def unload_model(self, model: str | None = None) -> None:
+        """Free the memory held by a loaded model. Defaults to the one in process_status."""
+        raise LLMError("This provider cannot load or unload models on request.")
+
     @abstractmethod
     async def chat(
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """Non-streaming chat. Returns {content, tool_calls, raw}."""
+        """Non-streaming chat. Returns {content, thinking, tool_calls, raw}."""
 
     @abstractmethod
     async def chat_stream(
@@ -48,7 +58,11 @@ class LLMProvider(ABC):
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Yield {type: token|tool_calls|done, ...} events."""
+        """Yield {type: token|thinking|tool_calls|done, ...} events."""
+
+    async def thinking_allowance(self) -> int:
+        """Extra generation tokens granted for thinking on top of NUM_PREDICT."""
+        return 0
 
     async def chat_with_tools(
         self,

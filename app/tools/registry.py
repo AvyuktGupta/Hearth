@@ -63,11 +63,10 @@ def _ensure_loaded() -> None:
 def list_tools_for_workspace(packs: list[str]) -> list[ToolSpec]:
     _ensure_loaded()
     settings = get_settings()
-    allowed_packs = list(packs)
-    if settings.enable_web_search and "web" not in allowed_packs:
-        allowed_packs.append("web")
-    if not settings.enable_web_search:
-        allowed_packs = [p for p in allowed_packs if p != "web"]
+    allowed_packs = [p for p in packs if p != "web"]
+    if settings.enable_web_search:
+        # First, so web search keeps its slot even when many packs are attached.
+        allowed_packs.insert(0, "web")
 
     pack_rank = {name: index for index, name in enumerate(allowed_packs)}
     by_pack: dict[str, list[ToolSpec]] = {name: [] for name in allowed_packs}

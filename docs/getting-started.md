@@ -62,7 +62,7 @@ You can also set the tag in **Settings** → **Installed model tag** → **Save 
 
 ### Confirm 100% GPU execution
 
-1. Start Ollama and load the model (send any chat message, or run `ollama run <tag>` once).
+1. Start Ollama and load the model (click the GPU pill in the top bar, send any chat message, or run `ollama run <tag>` once).
 2. Look at the GPU pill. A healthy reading looks like `100% GPU · 2.1 GB`.
 3. If the pill adds `CPU offload`, lower `NUM_CTX`, pick a smaller model, or free VRAM.
 
@@ -82,7 +82,7 @@ They use a temporary `DATA_DIR` and point Ollama at an unused port.
 
 - Setup never downloads a model
 - `run.ps1` host and port are hardcoded to `127.0.0.1` and `8000`
-- Default `.env.example` values: `NUM_CTX=4096`, `NUM_PREDICT=512`, `TEMPERATURE=0.3`, `KEEP_ALIVE=30m`, `OLLAMA_DISABLE_THINK=true`, web and semantic search off
+- Default `.env.example` values: `NUM_CTX=4096`, `NUM_PREDICT=512`, `TEMPERATURE=0.3`, `KEEP_ALIVE=30m`, `OLLAMA_DISABLE_THINK=false`, `SHOW_THINKING=true`, web search on, semantic search off
 - Python packages: FastAPI, uvicorn, httpx, Pydantic, python-dotenv, pytest
 - `winotify` is not in `requirements.txt`
 
