@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hearth — Local Assistant</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230c0e12'/><circle cx='16' cy='16' r='7' fill='%236ea8fe'/></svg>" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="btn-sidebar" type="button" aria-label="Toggle sidebar">☰</button>
+      <div class="brand">
+        <span class="brand-mark" id="workspace-dot"></span>
+        <div>
+          <div class="brand-kicker">Workspace</div>
+          <div class="brand-title" id="workspace-title">General</div>
+        </div>
+      </div>
+      <div class="status-pills">
+        <button class="pill" id="model-pill" type="button" title="Active model">
+          <span class="dot amber" id="model-dot"></span>
+          <span id="model-label">Model unset</span>
+        </button>
+        <div class="pill" id="gpu-pill" title="GPU offload">
+          <span class="dot" id="gpu-dot"></span>
+          <span id="gpu-label">GPU —</span>
+        </div>
+        <div class="pill" id="ctx-pill" title="Estimated context for the last turn">
+          <span id="ctx-label">0 / 4,096 tok</span>
+        </div>
+        <button class="btn ghost" id="btn-inspector" type="button">Inspector</button>
+      </div>
+    </header>
+
+    <div class="setup-banner hidden" id="setup-banner">
+      <div>
+        <strong>Choose a local model.</strong>
+        <span id="setup-copy">Ollama is reachable, but OLLAMA_MODEL is unset. Pick an installed tag and save it.</span>
+      </div>
+      <div class="setup-actions">
+        <select id="setup-model"></select>
+        <button class="btn primary" id="setup-save" type="button">Save model</button>
+      </div>
+    </div>
+
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
+        <section>
+          <div class="side-head">
+            <h2>Workspaces</h2>
+            <button class="btn tiny" id="btn-new-workspace" type="button">+ New</button>
+          </div>
+          <ul class="ws-list" id="workspace-list"></ul>
+        </section>
+
+        <section>
+          <div class="side-head">
+            <h2>Threads</h2>
+            <button class="btn tiny" id="btn-new-thread" type="button">+ New Chat</button>
+          </div>
+          <ul class="thread-list" id="thread-list"></ul>
+        </section>
+
+        <nav class="views" id="view-nav">
+          <button class="view-btn active" data-view="chat" type="button">Chat</button>
+          <button class="view-btn" data-view="reminders" type="button">Reminders <span class="badge hidden" id="reminder-badge">0</span></button>
+          <button class="view-btn" data-view="ideas" type="button">Ideas &amp; Notes</button>
+          <button class="view-btn" data-view="memory" type="button">Memory</button>
+          <button class="view-btn" data-view="health" type="button">Health Log</button>
+          <button class="view-btn" data-view="finance" type="button">Finance Log</button>
+          <button class="view-btn" data-view="settings" type="button">Settings</button>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <section class="view active" id="view-chat">
+          <div class="messages" id="messages">
+            <div class="empty-state" id="chat-empty">
+              <h3>Start a local conversation</h3>
+              <p>Messages stay on this machine. Use slash commands like <code>/help</code>, <code>/remind</code>, or <code>/calc</code> for instant answers with no model call.</p>
+            </div>
+          </div>
+          <div class="suggest hidden" id="suggest-banner">
+            <span id="suggest-text">Looks like another workspace.</span>
+            <div>
+              <button class="btn tiny primary" id="suggest-switch" type="button">Switch workspace</button>
+              <button class="btn tiny" id="suggest-dismiss" type="button">Dismiss</button>
+            </div>
+          </div>
+          <form class="composer" id="composer">
+            <div class="slash-menu hidden" id="slash-menu"></div>
+            <textarea id="composer-input" rows="2" placeholder="Message this workspace…  Enter to send, Shift+Enter for a new line, / for commands"></textarea>
+            <div class="composer-actions">
+              <button class="btn ghost hidden" id="btn-stop" type="button">Stop</button>
+              <button class="btn primary" id="btn-send" type="submit">Send</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="view" id="view-reminders">
+          <div class="panel-head">
+            <h2>Reminders</h2>
+            <p>Due items fire locally every 30 seconds. No model is involved.</p>
+          </div>
+          <form class="inline-form" id="reminder-form">
+            <input id="reminder-title" placeholder="Title" required />
+            <input id="reminder-when" placeholder="tomorrow 09:00 or +30m" required />
+            <select id="reminder-recurrence">
+              <option value="none">Once</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+          <div class="card-list" id="reminder-list"></div>
+        </section>
+
+        <section class="view" id="view-ideas">
+          <div class="panel-head">
+            <h2>Ideas &amp; Notes</h2>
+            <p>Inbox for the active workspace. Notes also append to the workspace markdown file.</p>
+          </div>
+          <form class="inline-form" id="idea-form">
+            <input id="idea-title" placeholder="Idea title" required />
+            <input id="idea-details" placeholder="Details (optional)" />
+            <button class="btn primary" type="submit">Add idea</button>
+          </form>
+          <form class="inline-form" id="note-form">
+            <input id="note-text" placeholder="Append a workspace note" required />
+            <button class="btn" type="submit">Save note</button>
+          </form>
+          <div class="card-list" id="idea-list"></div>
+        </section>
+
+        <section class="view" id="view-memory">
+          <div class="panel-head">
+            <h2>Memory</h2>
+            <p>Search saved facts, edit PROFILE.md, and keep workspace notes on disk.</p>
+          </div>
+          <form class="inline-form" id="memory-search-form">
+            <input id="memory-query" placeholder="Search memories" />
+            <button class="btn" type="submit">Search</button>
+          </form>
+          <form class="inline-form" id="memory-add-form">
+            <input id="memory-content" placeholder="Save a memory to this workspace" required />
+            <button class="btn primary" type="submit">Save</button>
+          </form>
+          <div class="card-list" id="memory-list"></div>
+          <div class="split-editors">
+            <label>PROFILE.md
+              <textarea id="profile-editor" rows="10"></textarea>
+            </label>
+            <label>Workspace notes
+              <textarea id="workspace-editor" rows="10"></textarea>
+            </label>
+          </div>
+          <div class="row-actions">
+            <button class="btn primary" id="btn-save-profile" type="button">Save profile</button>
+            <button class="btn" id="btn-save-workspace-md" type="button">Save workspace notes</button>
+          </div>
+        </section>
+
+        <section class="view" id="view-health">
+          <div class="panel-head">
+            <h2>Health Log</h2>
+            <p>Totals are summed in Python. The model never adds these numbers.</p>
+          </div>
+          <div class="summary-grid" id="health-summary"></div>
+          <form class="inline-form wrap" id="health-form">
+            <select id="health-category">
+              <option value="meal">Meal</option>
+              <option value="drink">Drink</option>
+              <option value="activity">Activity</option>
+              <option value="sleep">Sleep</option>
+              <option value="metric">Metric</option>
+              <option value="note">Note</option>
+            </select>
+            <input id="health-label" placeholder="Label" required />
+            <input id="health-qty" type="number" step="0.01" value="1" placeholder="Qty" />
+            <input id="health-unit" placeholder="Unit" />
+            <input id="health-kcal" type="number" step="0.01" value="0" placeholder="kcal" />
+            <input id="health-protein" type="number" step="0.01" value="0" placeholder="protein g" />
+            <input id="health-duration" type="number" step="0.01" value="0" placeholder="minutes" />
+            <button class="btn primary" type="submit">Log</button>
+          </form>
+          <div class="card-list" id="health-list"></div>
+        </section>
+
+        <section class="view" id="view-finance">
+          <div class="panel-head">
+            <h2>Finance Log</h2>
+            <p>Amounts use Decimal arithmetic quantized to 2 places. Default currency is INR.</p>
+          </div>
+          <div class="period-tabs">
+            <button class="btn tiny active" data-period="day" type="button">Day</button>
+            <button class="btn tiny" data-period="month" type="button">Month</button>
+            <button class="btn tiny" data-period="all" type="button">All</button>
+          </div>
+          <div class="summary-grid" id="finance-summary"></div>
+          <form class="inline-form wrap" id="finance-form">
+            <select id="finance-kind">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+              <option value="saving">Saving</option>
+              <option value="planned">Planned</option>
+            </select>
+            <input id="finance-amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
+            <input id="finance-category" placeholder="Category" />
+            <input id="finance-note" placeholder="Note" />
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+          <div class="card-list" id="finance-list"></div>
+        </section>
+
+        <section class="view" id="view-settings">
+          <div class="panel-head">
+            <h2>Settings</h2>
+            <p>Runtime overrides are stored locally. Secrets stay in <code>.env</code>.</p>
+          </div>
+          <form class="settings-form" id="settings-form">
+            <label>Ollama URL
+              <input id="set-ollama-url" />
+            </label>
+            <label>Installed model tag
+              <select id="set-model"></select>
+            </label>
+            <label>NUM_CTX
+              <input id="set-num-ctx" type="number" min="512" step="512" />
+            </label>
+            <label class="check"><input id="set-auto-switch" type="checkbox" /> Auto-switch workspace on topic shift</label>
+            <label class="check"><input id="set-disable-think" type="checkbox" /> Disable model thinking (`think: false`)</label>
+            <label class="check"><input id="set-show-thinking" type="checkbox" /> Show thinking blocks in replies</label>
+            <button class="btn primary" type="submit">Save settings</button>
+          </form>
+          <div class="panel-head">
+            <h3>Tool audit log</h3>
+            <p>Read-only trace of deterministic tool calls.</p>
+          </div>
+          <div class="audit" id="audit-log"></div>
+        </section>
+      </main>
+    </div>
+
+    <aside class="inspector hidden" id="inspector">
+      <div class="inspector-head">
+        <h2>Context Inspector</h2>
+        <button class="icon-btn" id="btn-close-inspector" type="button">✕</button>
+      </div>
+      <div id="inspector-body" class="inspector-body">
+        <p class="muted">Send a message to see the exact prompt budget for the last turn.</p>
+      </div>
+    </aside>
+
+    <div class="modal hidden" id="workspace-modal">
+      <form class="modal-card" id="workspace-form">
+        <h3>New workspace</h3>
+        <label>Name <input id="ws-name" required maxlength="80" /></label>
+        <label>Slug <input id="ws-slug" required maxlength="40" pattern="[a-z0-9_-]{1,40}" /></label>
+        <label>Description <input id="ws-desc" maxlength="200" /></label>
+        <label>Color <input id="ws-color" type="color" value="#6ea8fe" /></label>
+        <div class="row-actions">
+          <button class="btn" id="ws-cancel" type="button">Cancel</button>
+          <button class="btn primary" type="submit">Create</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="toasts" id="toasts"></div>
+  </div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
